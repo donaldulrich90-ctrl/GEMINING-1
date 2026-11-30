@@ -49,6 +49,20 @@
     </div>
 
     <div class="content-card">
+      <h3>💾 Sauvegardes des données</h3>
+      <p style="color:#A9BDB2;font-size:13px;">Une sauvegarde complète est faite automatiquement chaque jour (après 2 h), les 14 dernières sont gardées.
+      {% if sauvegarde_info.date %}Dernière : <strong>{{ sauvegarde_info.date }} à {{ sauvegarde_info.heure }}</strong> ({{ sauvegarde_info.fichiers }} fichiers).{% else %}<strong style="color:#e06c6c">Aucune sauvegarde faite pour l'instant.</strong>{% endif %}</p>
+      <p style="color:#e0a86c;font-size:13px;">Ces archives sont sur le même serveur que les données : <strong>téléchargez-en une au moins chaque semaine</strong> et gardez-la ailleurs (ordinateur, disque, Google Drive).</p>
+      <form method="post" style="margin:0 0 10px">{% csrf_token %}<input type="hidden" name="action" value="sauvegarder"><button class="btn-primary">Sauvegarder maintenant</button></form>
+      {% if sauvegardes %}
+      <table class="ge-table">
+        <thead><tr><th>Archive</th><th>Date</th><th style="text-align:right">Taille</th><th></th></tr></thead>
+        <tbody>{% for b in sauvegardes %}<tr><td>{{ b.name }}</td><td>{{ b.date }}</td><td style="text-align:right">{{ b.taille_mo }} Mo</td><td><a href="{% url 'console_backup' b.name %}">Télécharger</a></td></tr>{% endfor %}</tbody>
+      </table>
+      {% endif %}
+    </div>
+
+    <div class="content-card">
       <h3>⚙️ Forfaits : Pack Mine et Pack Sous-traitant</h3>
       <form method="post" class="ge-form" style="max-width:760px;">
         {% csrf_token %}<input type="hidden" name="action" value="forfaits"><input type="hidden" name="n_forfaits" value="{{ forfaits|length }}">

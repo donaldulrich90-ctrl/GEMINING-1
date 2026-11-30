@@ -52,17 +52,42 @@ CURRENCY_NAMES = {
 _UA = {"User-Agent": "Mozilla/5.0 (GEMining)"}
 
 
+def _cache_path():
+    import os
+    from . import storage
+    return os.path.join(storage.data_root(), "market_cache.json")
+
+
 def _remember(key, value):
-    """Mémorise la dernière valeur réellement obtenue (survit aux redémarrages)."""
+    """Mémorise la dernière valeur réellement obtenue (survit aux redémarrages).
+    Fichier séparé du registre : n'interfère pas avec les comptes et entreprises."""
+    import json, os, tempfile
     try:
-        from . import storage
-        storage.set_platform_setting(key, value)
+        path = _cache_path()
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {}
+        data[key] = value
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".market.", suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
     except Exception:
         pass
 
 
 def _recall(key):
+    import json
     try:
+        with open(_cache_path(), "r", encoding="utf-8") as f:
+            v = json.load(f).get(key)
+        if v is not None:
+            return v
+    except (OSError, ValueError):
+        pass
+    try:  # ancienne place (réglages plateforme), lecture seule
         from . import storage
         return storage.get_platform_setting(key)
     except Exception:

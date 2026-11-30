@@ -117,8 +117,8 @@ class StaffManager:
         self.tenant_id = tenant_id
         raw = storage.load_tenant_json(tenant_id, "staff.json", None)
         if raw is None:
-            self.staff = _seed(date.today())
-            self.save()
+            # Nouvel espace : liste vide. Plus d'employés fictifs (« ne jamais inventer de données »).
+            self.staff = []
         else:
             self.staff = [Employee.from_dict(d) for d in raw]
 

@@ -130,6 +130,60 @@ def get_database() -> dict:
     return _empty_database()
 
 
+try:
+    import fcntl as _fcntl          # Linux (production)
+except ImportError:                 # Windows (poste de développement) : pas de verrou inter-processus
+    _fcntl = None
+import threading as _threading
+from contextlib import contextmanager as _contextmanager
+
+_LOCK_STATE = _threading.local()
+_THREAD_LOCK = _threading.RLock()
+
+
+@_contextmanager
+def database_lock():
+    """Verrou exclusif sur app_database.json, partagé entre les processus gunicorn.
+
+    Toute modification du registre (entreprises, comptes, réglages) passe par
+    update_database() : relecture SOUS verrou → modification → écriture. Deux
+    enregistrements simultanés ne peuvent plus s'écraser. Réentrant."""
+    depth = getattr(_LOCK_STATE, "depth", 0)
+    if depth:
+        _LOCK_STATE.depth = depth + 1
+        try:
+            yield
+        finally:
+            _LOCK_STATE.depth -= 1
+        return
+    with _THREAD_LOCK:
+        path = app_db_path() + ".lock"
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        f = open(path, "a+")
+        try:
+            if _fcntl is not None:
+                _fcntl.flock(f.fileno(), _fcntl.LOCK_EX)
+            _LOCK_STATE.depth = 1
+            try:
+                yield
+            finally:
+                _LOCK_STATE.depth = 0
+                if _fcntl is not None:
+                    _fcntl.flock(f.fileno(), _fcntl.LOCK_UN)
+        finally:
+            f.close()
+
+
+def update_database(fn):
+    """Applique fn(db) à une copie FRAÎCHE de la base, sous verrou, puis l'écrit.
+    Renvoie ce que renvoie fn."""
+    with database_lock():
+        db = get_database()
+        result = fn(db)
+        save_database(db)
+        return result
+
+
 def save_database(db: dict) -> None:
     """Écriture atomique (réduit les fichiers corrompus / logins impossibles)."""
     path = app_db_path()
@@ -155,13 +209,13 @@ def get_platform_setting(key: str, default=None):
 
 
 def set_platform_setting(key: str, value) -> None:
-    db = get_database()
-    settings = db.get("settings") if isinstance(db.get("settings"), dict) else {}
-    plat = settings.get("platform") if isinstance(settings.get("platform"), dict) else {}
-    plat[key] = value
-    settings["platform"] = plat
-    db["settings"] = settings
-    save_database(db)
+    def _f(db):
+        settings = db.get("settings") if isinstance(db.get("settings"), dict) else {}
+        plat = settings.get("platform") if isinstance(settings.get("platform"), dict) else {}
+        plat[key] = value
+        settings["platform"] = plat
+        db["settings"] = settings
+    update_database(_f)
 
 
 # ---------------------------------------------------------------------------
@@ -193,9 +247,21 @@ def tenant_mine_type(tenant_id: str) -> str:
 
 
 def save_tenants_registry(tenants: dict) -> None:
-    db = get_database()
-    db["tenants"] = tenants
-    save_database(db)
+    """Remplace tout le registre (à éviter : préférer _update_registry)."""
+    update_database(lambda db: db.__setitem__("tenants", tenants))
+
+
+def _update_registry(fn):
+    """fn(reg) modifie le registre relu sous verrou ; renvoie ce que renvoie fn."""
+    def _f(db):
+        reg = db.get("tenants") if isinstance(db.get("tenants"), dict) else {}
+        if not reg:
+            reg = {"default": {"name": "Entreprise par défaut", "plan": "standard",
+                               "subscription_end": "", "active": True}}
+        out = fn(reg)
+        db["tenants"] = reg
+        return out
+    return update_database(_f)
 
 
 def slugify_tenant_name(name: str) -> str:
@@ -205,38 +271,45 @@ def slugify_tenant_name(name: str) -> str:
 
 
 def set_tenant_active(tenant_id: str, active: bool) -> None:
-    reg = get_tenants_registry().copy()
     tid = safe_tenant_id(tenant_id)
-    if tid in reg:
-        reg[tid]["active"] = bool(active)
-        save_tenants_registry(reg)
+
+    def _f(reg):
+        if tid in reg:
+            reg[tid]["active"] = bool(active)
+    _update_registry(_f)
 
 
 def update_tenant(tenant_id: str, fields: dict) -> None:
-    reg = get_tenants_registry().copy()
     tid = safe_tenant_id(tenant_id)
-    if tid in reg:
-        rec = dict(reg[tid])
-        rec.update({k: v for k, v in fields.items() if v is not None})
-        reg[tid] = rec
-        save_tenants_registry(reg)
+
+    def _f(reg):
+        if tid in reg:
+            rec = dict(reg[tid])
+            rec.update({k: v for k, v in fields.items() if v is not None})
+            reg[tid] = rec
+    _update_registry(_f)
 
 
 def create_tenant(name, tid=None, plan="standard", subscription_end="", **extra) -> str:
     """Crée l'entrée SaaS + initialise la base SQLite du tenant. Retourne l'id."""
     from .db import init_database_at_path
     tid = safe_tenant_id(tid) if tid else safe_tenant_id(slugify_tenant_name(name))
-    reg = get_tenants_registry().copy()
-    if tid == "default" or tid in reg:
+    if tid == "default":
         return ""
     from .permissions import normalize_mine_type
-    reg[tid] = {"name": (name or "").strip(), "plan": plan,
-                "subscription_end": subscription_end or "", "active": True,
-                "type_mine": normalize_mine_type(extra.get("type_mine")),
-                "address": extra.get("address", ""), "phone": extra.get("phone", ""),
-                "email": extra.get("email", ""), "tax_id": extra.get("tax_id", ""),
-                "rccm": extra.get("rccm", ""), "bank_info": extra.get("bank_info", "")}
-    save_tenants_registry(reg)
+
+    def _f(reg):
+        if tid in reg:
+            return False
+        reg[tid] = {"name": (name or "").strip(), "plan": plan,
+                    "subscription_end": subscription_end or "", "active": True,
+                    "type_mine": normalize_mine_type(extra.get("type_mine")),
+                    "address": extra.get("address", ""), "phone": extra.get("phone", ""),
+                    "email": extra.get("email", ""), "tax_id": extra.get("tax_id", ""),
+                    "rccm": extra.get("rccm", ""), "bank_info": extra.get("bank_info", "")}
+        return True
+    if not _update_registry(_f):
+        return ""
     init_database_at_path(effective_db_path(tid))
     return tid
 
@@ -259,8 +332,7 @@ def delete_tenant_and_data(tenant_id: str, user_mgr) -> tuple:
         kept.append(u)
     user_mgr.users_db = kept
     user_mgr.persist_users()
-    del reg[tid]
-    save_tenants_registry(reg)
+    _update_registry(lambda r: r.pop(tid, None))
     d = os.path.join(tenant_data_dir(), tid)
     if os.path.isdir(d):
         try:

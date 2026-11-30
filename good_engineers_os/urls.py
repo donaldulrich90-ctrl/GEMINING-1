@@ -19,6 +19,7 @@ urlpatterns = [
     path("api/service/enterprise/", ge_service_views.create_enterprise, name="svc_create_enterprise"),
     path("api/service/user/", ge_service_views.create_user, name="svc_create_user"),
     path("console/", views.console_view, name="console"),
+    path("console/sauvegarde/<str:name>", views.console_backup_download, name="console_backup"),
     re_path(r"^iclock/(?P<action>cdata|getrequest|devicecmd|ping|registry|push|querydata)(?:\.aspx)?/?$", iclock_views.iclock, name="iclock"),
     path("assistant/ask/", views.assistant_ask, name="assistant_ask"),
     path("assistant/teach/", views.assistant_teach, name="assistant_teach"),

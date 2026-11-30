@@ -20,6 +20,12 @@ class AuthTenantMiddleware:
 
     def __call__(self, request):
         path = request.path
+        if not path.startswith("/static"):
+            try:  # sauvegarde quotidienne automatique (en arrière-plan, une fois par jour)
+                from core import sauvegarde
+                sauvegarde.maybe_daily()
+            except Exception:
+                pass
 
         # Contexte utilisateur depuis la session (cookie signé)
         request.ge_user = request.session.get("ge_user")
