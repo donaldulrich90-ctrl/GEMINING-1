@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Rentabilité — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>💹 Rentabilité de la mine</h1>
+  <p>Coûts réels du mois (FCFA) · {% if s.mode == "proprietaire" %}coût par once, AISC, ventes d'or réelles{% elif s.mode == "sous_traitant" %}facturation sur quantités réelles, marge{% else %}choisissez le mode de l'entreprise{% endif %}</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:0 0 14px">
+  <form method="get" style="display:flex;gap:10px;align-items:center">
+    <label style="color:#9fb0c0;font-size:13px">Mois</label>
+    <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+           style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  </form>
+  {% if can_edit %}
+  <form method="post" style="display:flex;gap:8px;align-items:center">
+    {% csrf_token %}<input type="hidden" name="action" value="mode"><input type="hidden" name="month" value="{{ month }}">
+    <label style="color:#9fb0c0;font-size:13px">Mode de l'entreprise</label>
+    <select name="mode" onchange="this.form.submit()" style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+      <option value="">— à choisir —</option>
+      {% for k, l in modes %}<option value="{{ k }}"{% if s.mode == k %} selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select>
+  </form>
+  {% else %}<span style="color:#9fb0c0;font-size:13px">Mode : {{ s.mode_label|default:"non défini" }}</span>{% endif %}
+</div>
+
+{% if not s.mode %}
+<div class="content-card" style="border-color:rgba(245,184,0,.5)">Choisissez le mode : <strong>mine propriétaire</strong> (la société vend son or : coût par once, AISC) ou <strong>sous-traitant minier</strong> (la société facture un donneur d'ordre : CA sur quantités réelles, marge). Les coûts se saisissent dans les deux cas.</div>
+{% endif %}
+
+<div class="kpi-grid">
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">💸 Coûts du mois</div><div class="kpi-val">{{ s.cout_total|floatformat:0 }}</div><div class="kpi-sub">FCFA · dont cash {{ s.cout_cash|floatformat:0 }}</div></div>
+  {% if s.mode == "proprietaire" %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">💰 Ventes d'or</div><div class="kpi-val">{{ s.revenu|floatformat:0 }}</div><div class="kpi-sub">FCFA · {{ s.oz_vendues }} oz{% if s.prix_moyen_usd %} à {{ s.prix_moyen_usd }} USD/oz{% endif %}</div></div>
+  <div class="dashboard-kpi {% if s.marge >= 0 %}kpi-border-success{% else %}kpi-border-danger{% endif %}"><div class="kpi-lab">📊 Marge</div><div class="kpi-val">{{ s.marge|floatformat:0 }}</div><div class="kpi-sub">FCFA{% if s.marge_pct is not None %} · {{ s.marge_pct }} % des ventes{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🥇 Coût cash / once</div><div class="kpi-val">{% if s.cash_cost_oz %}{{ s.cash_cost_oz|floatformat:0 }}{% else %}—{% endif %}</div><div class="kpi-sub">FCFA/oz · {{ s.oz_coulees }} oz coulées</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🏷 AISC / once</div><div class="kpi-val">{% if s.aisc_oz %}{{ s.aisc_oz|floatformat:0 }}{% else %}—{% endif %}</div><div class="kpi-sub">FCFA/oz (tous coûts de maintien)</div></div>
+  {% elif s.mode == "sous_traitant" %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🧾 CA facturable</div><div class="kpi-val">{{ s.ca|floatformat:0 }}</div><div class="kpi-sub">FCFA · quantités réelles × tarifs</div></div>
+  <div class="dashboard-kpi {% if s.marge >= 0 %}kpi-border-success{% else %}kpi-border-danger{% endif %}"><div class="kpi-lab">📊 Marge</div><div class="kpi-val">{{ s.marge|floatformat:0 }}</div><div class="kpi-sub">FCFA{% if s.marge_pct is not None %} · {{ s.marge_pct }} % du CA{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⚖️ Prix vs coût / t</div><div class="kpi-val">{% if s.prix_t_deplacee %}{{ s.prix_t_deplacee|floatformat:0 }}{% else %}—{% endif %}</div><div class="kpi-sub">FCFA/t facturé · coût {% if s.cout_t_deplacee %}{{ s.cout_t_deplacee|floatformat:0 }}{% else %}—{% endif %} FCFA/t</div></div>
+  {% endif %}
+</div>
+
+<div class="content-card">
+  <h3>📏 Coûts unitaires du mois</h3>
+  <table class="ge-table">
+    <thead><tr><th>Base</th><th style="text-align:right">Quantité réelle</th><th style="text-align:right">Coût unitaire (FCFA)</th></tr></thead>
+    <tbody>
+      <tr><td>Tonne déplacée (minerai + stérile)</td><td style="text-align:right">{{ s.t_deplacees|floatformat:0 }} t</td><td style="text-align:right">{% if s.cout_t_deplacee %}{{ s.cout_t_deplacee|floatformat:0 }}{% else %}—{% endif %}</td></tr>
+      <tr><td>Tonne de minerai</td><td style="text-align:right">{{ s.t_minerai|floatformat:0 }} t</td><td style="text-align:right">{% if s.cout_t_minerai %}{{ s.cout_t_minerai|floatformat:0 }}{% else %}—{% endif %}</td></tr>
+      <tr><td>BCM</td><td style="text-align:right">{% if s.bcm is not None %}{{ s.bcm|floatformat:0 }}{% else %}densités non renseignées{% endif %}</td><td style="text-align:right">{% if s.cout_bcm %}{{ s.cout_bcm|floatformat:0 }}{% else %}—{% endif %}</td></tr>
+      <tr><td>Tonne traitée (usine)</td><td style="text-align:right">{{ s.t_traitees|floatformat:0 }} t</td><td style="text-align:right">{% if s.cout_t_traitee %}{{ s.cout_t_traitee|floatformat:0 }}{% else %}—{% endif %}</td></tr>
+    </tbody>
+  </table>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Quantités : onglets Production (voyages) et Usine, du 1er du mois à aujourd'hui.</p>
+</div>
+
+{% if s.mode == "sous_traitant" %}
+<div class="content-card">
+  <h3>🧾 Attachement du mois — quantités réelles × tarifs</h3>
+  {% if s.lignes_facture %}
+  <table class="ge-table">
+    <thead><tr><th>Prestation</th><th>Client</th><th>Base</th><th style="text-align:right">Quantité</th><th style="text-align:right">Prix (FCFA)</th><th style="text-align:right">Montant (FCFA)</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for l in s.lignes_facture %}
+      <tr><td>{{ l.libelle }}</td><td>{{ l.client|default:"—" }}</td><td>{{ l.base_label }}</td>
+        <td style="text-align:right">{% if l.quantite is not None %}{{ l.quantite|floatformat:1 }}{% else %}<span style="color:#e06c6c">non mesurée</span>{% endif %}</td>
+        <td style="text-align:right">{{ l.prix|floatformat:0 }}</td><td style="text-align:right"><strong>{% if l.montant is not None %}{{ l.montant|floatformat:0 }}{% else %}—{% endif %}</strong></td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ce tarif ?')">{% csrf_token %}<input type="hidden" name="action" value="del_tarif"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="rec_id" value="{{ l.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>
+    {% endfor %}
+      <tr style="border-top:2px solid #2a3a4a"><td colspan="5"><strong>Total facturable</strong></td><td style="text-align:right"><strong>{{ s.ca|floatformat:0 }}</strong></td>{% if can_edit %}<td></td>{% endif %}</tr>
+    </tbody>
+  </table>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">« Non mesurée » : quantité impossible à établir (ex. BCM sans densité) — rien n'est facturé sur une estimation.</p>
+  {% else %}<p style="color:#7d8c9a">Aucun tarif. Ajoutez les prix de votre contrat ci-dessous.</p>{% endif %}
+  {% if can_edit %}
+  <form method="post" class="ge-form" style="margin-top:12px;display:grid;grid-template-columns:2fr 2fr 1fr 2fr auto;gap:8px;align-items:end">
+    {% csrf_token %}<input type="hidden" name="action" value="tarif"><input type="hidden" name="month" value="{{ month }}">
+    <div><label>Prestation</label><input type="text" name="libelle" placeholder="Ex : Excavation stérile"></div>
+    <div><label>Base</label><select name="base">{% for k, l in bases %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+    <div><label>Prix (FCFA)</label><input type="number" step="any" min="0" name="prix" required></div>
+    <div><label>Client</label><input type="text" name="client" placeholder="Donneur d'ordre"></div>
+    <div><button type="submit" class="btn-primary">Ajouter</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>💸 Coûts par catégorie — {{ month }}</h3>
+  <table class="ge-table">
+    <thead><tr><th>Catégorie</th><th>Type</th><th style="text-align:right">Montant (FCFA)</th></tr></thead>
+    <tbody>
+    {% for c in s.par_categorie %}
+      <tr><td>{{ c.label }}{% if c.key == "carburant" and s.carburant_source == "ravitaillements" %} <span style="color:#7d8c9a;font-size:11px">(repris de {{ s.carburant_n }} ravitaillement(s), converti au taux du jour)</span>{% endif %}</td>
+        <td>{% if c.type == "cash" %}coût cash{% else %}AISC{% endif %}</td><td style="text-align:right">{{ c.montant|floatformat:0 }}</td></tr>
+    {% endfor %}
+      <tr style="border-top:2px solid #2a3a4a"><td colspan="2"><strong>Total</strong></td><td style="text-align:right"><strong>{{ s.cout_total|floatformat:0 }}</strong></td></tr>
+    </tbody>
+  </table>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Carburant : si aucun montant « Carburant » n'est saisi pour le mois, le coût des ravitaillements (onglet Carburant) est repris automatiquement. La consommation par poste n'est pas ajoutée en plus (même gasoil).{% if s.carburant_ignores %} {{ s.carburant_ignores }} ravitaillement(s) sans prix ignoré(s).{% endif %}</p>
+</div>
+
+{% if can_edit %}
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>➕ Saisir un coût ({{ month }})</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="cout"><input type="hidden" name="month" value="{{ month }}">
+      <label>Catégorie</label><select name="categorie">{% for k, l, t in categories %}<option value="{{ k }}">{{ l }}{% if t == "aisc" %} (AISC){% endif %}</option>{% endfor %}</select>
+      <label>Montant (FCFA)</label><input type="number" step="any" name="montant" required>
+      <label>Note</label><input type="text" name="note" placeholder="Paie de novembre, facture fournisseur…">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+    </form>
+  </div>
+  {% if s.mode == "proprietaire" %}
+  <div class="content-card">
+    <h3>🥇 Vente d'or</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="vente"><input type="hidden" name="month" value="{{ month }}">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Onces vendues</label><input type="number" step="any" min="0" name="onces" placeholder="ou grammes d'or fin ci-dessous">
+      <label>Grammes d'or fin</label><input type="number" step="any" min="0" name="grammes">
+      <label>Prix réalisé (USD/oz)</label><input type="number" step="any" min="0" name="prix_usd_oz" required>
+      <label>Taux (FCFA pour 1 USD)</label><input type="number" step="any" min="0" name="taux_fcfa" value="{% if taux_indicatif %}{{ taux_indicatif }}{% endif %}" required>
+      <label>Acheteur</label><input type="text" name="acheteur">
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer la vente</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Taux pré-rempli à titre indicatif : saisissez celui du bordereau de vente.</p>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>📋 Coûts saisis ({{ s.couts|length }})</h3>
+    {% if s.couts %}
+    <table class="ge-table">
+      <thead><tr><th>Catégorie</th><th style="text-align:right">Montant</th><th>Note</th><th>Par</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>{% for c in s.couts %}<tr><td>{{ c.cat_label }}</td><td style="text-align:right">{{ c.montant|floatformat:0 }}</td><td>{{ c.note }}</td><td>{{ c.saisi_par }}</td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="table" value="couts_mine"><input type="hidden" name="rec_id" value="{{ c.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">Aucun coût saisi pour ce mois.</p>{% endif %}
+  </div>
+  {% if s.mode == "proprietaire" %}
+  <div class="content-card">
+    <h3>🥇 Ventes du mois ({{ s.ventes|length }})</h3>
+    {% if s.ventes %}
+    <table class="ge-table">
+      <thead><tr><th>Date</th><th style="text-align:right">Onces</th><th style="text-align:right">USD/oz</th><th style="text-align:right">Taux</th><th style="text-align:right">Montant (FCFA)</th><th>Acheteur</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>{% for v in s.ventes %}<tr><td>{{ v.date }}</td><td style="text-align:right">{{ v.onces|floatformat:2 }}</td><td style="text-align:right">{{ v.prix_usd_oz|floatformat:2 }}</td><td style="text-align:right">{{ v.taux_fcfa|floatformat:2 }}</td><td style="text-align:right"><strong>{{ v.montant|floatformat:0 }}</strong></td><td>{{ v.acheteur|default:"—" }}</td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="table" value="ventes_or"><input type="hidden" name="rec_id" value="{{ v.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">Aucune vente ce mois.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

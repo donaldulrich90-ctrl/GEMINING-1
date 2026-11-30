@@ -21,6 +21,7 @@ TABS = [
     ("GESTION STOCK",        "📦 STOCK",       "stock",                "stock"),
     ("CARTE",                "🗺️ CARTE",       "carte",                "carte"),
     ("FINANCE",              "💰 FINANCE",     "finance",              "finance"),
+    ("RENTABILITÉ",          "💹 RENTABILITÉ", "finance",              "rentabilite"),
     ("SOUS-TRAITANTS",       "⚒ S-TRAIT.",     "finance",              "soustraitants"),
     ("RH",                   "👥 RH",          "rh",                   "rh"),
     ("ADMIN",                "⚙️ ADMIN",       "admin",                "admin"),

@@ -6,6 +6,10 @@
   <p>Revenus, contrats, dépenses et facturation</p>
 </div>
 
+<div class="content-card" style="border-color:rgba(245,184,0,.5)">
+  ⚠️ Les revenus de contrat de cette page sont des <strong>estimations</strong> tirées des compteurs cumulés des fiches engins (et d'un facteur fixe tonnes → BCM). Pour une facturation sur <strong>quantités réelles</strong> (voyages, BCM selon la densité de chaque matériau, heures H-mètre) et le coût par once, utilisez l'onglet <a href="{% url 'tab' 'rentabilite' %}" style="color:var(--ge-gold)">💹 Rentabilité</a>.
+</div>
+
 {% if ge_is_admin %}
 <div class="ge-report-links">
   <a href="{% url 'facture_mensuelle' %}">🧾 Facture mensuelle pour la mine (fin de mois)</a>

@@ -1994,6 +1994,65 @@ def usine_view(request):
     return render(request, "usine.html", ctx)
 
 
+# ---------------------------------------------------------------------------
+# RENTABILITÉ — coûts réels, mode propriétaire (coût/oz, AISC) ou sous-traitant (facturation)
+# ---------------------------------------------------------------------------
+def rentabilite_view(request):
+    from core import finance_mine as fm
+    from core.market import get_exchange_rates
+    tid = _tenant(request)
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    who = request.ge_user.get("user", "Système")
+    month = (request.GET.get("month") or request.POST.get("month") or date.today().strftime("%Y-%m"))[:7]
+    message, error = None, None
+    if request.method == "POST" and can_edit:
+        a, P = request.POST.get("action"), request.POST
+        ok, msg = True, None
+        cfg = fm.load_config(tid)
+        if a == "mode":
+            cfg["mode"] = P.get("mode") if P.get("mode") in fm.MODES else ""
+            fm.save_config(tid, cfg)
+            msg = "Mode enregistré."
+        elif a == "cout":
+            ok, msg = fm.add_cout(tid, month, P.get("categorie"), P.get("montant"), P.get("note"), who)
+        elif a == "vente":
+            ok, msg = fm.add_vente(tid, P.get("date"), P.get("onces"), P.get("grammes"), P.get("prix_usd_oz"),
+                                   P.get("taux_fcfa"), P.get("acheteur"), P.get("note"), who)
+        elif a == "tarif":
+            prix = fm._num(P.get("prix"), 0)
+            if P.get("base") in fm.BASES and prix is not None:
+                import uuid as _u
+                cfg["tarifs"].append({"id": _u.uuid4().hex[:8], "libelle": (P.get("libelle") or fm.BASES[P.get("base")])[:80],
+                                      "base": P.get("base"), "prix": prix, "client": (P.get("client") or "")[:80]})
+                fm.save_config(tid, cfg)
+                msg = "Tarif ajouté."
+            else:
+                ok, msg = False, "Choisissez une base de facturation et un prix."
+        elif a == "del_tarif":
+            cfg["tarifs"] = [t for t in cfg["tarifs"] if t["id"] != P.get("rec_id")]
+            fm.save_config(tid, cfg)
+            msg = "Tarif supprimé."
+        elif a == "delete":
+            fm.delete(tid, P.get("table"), P.get("rec_id"))
+            msg = "Saisie supprimée."
+        if ok:
+            message = msg
+        else:
+            error = msg
+    s = fm.synthese(tid, month)
+    cat_labels = {k: l for k, l, _t in fm.CATEGORIES}
+    for c in s["couts"]:
+        c["cat_label"] = cat_labels.get(c["categorie"], c["categorie"])
+    ctx = {
+        "message": message, "error": error, "can_edit": can_edit, "month": month, "s": s,
+        "modes": list(fm.MODES.items()), "categories": fm.CATEGORIES, "bases": list(fm.BASES.items()),
+        "tarifs": fm.load_config(tid)["tarifs"], "today": date.today().isoformat(),
+        "taux_indicatif": round(get_exchange_rates().get("CFA") or 0, 2),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+    }
+    return render(request, "rentabilite.html", ctx)
+
+
 _VIEW_BY_SLUG = {
     "dashboard": dashboard_view,
     "planification": planification_view,
@@ -2007,6 +2066,7 @@ _VIEW_BY_SLUG = {
     "maintenance": maintenance_view,
     "stock": stock_view,
     "finance": finance_view,
+    "rentabilite": rentabilite_view,
     "soustraitants": soustraitants_view,
     "carte": carte_view,
     "ingenierie": ingenierie_view,
