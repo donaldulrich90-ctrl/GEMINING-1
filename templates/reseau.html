@@ -1,6 +1,58 @@
 {% extends "base.html" %}
 {% block title %}Réseau sous-traitants — GOOD ENGINEERS OS{% endblock %}
 {% block content %}
+{% if est_st %}
+<div class="dash-header">
+  <h1>Réseau — mes mines clientes</h1>
+  <p>Rattachez votre entreprise aux mines pour lesquelles vous travaillez : vos saisies leur sont transmises directement, sans double saisie</p>
+</div>
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+<div class="content-card">
+  <h3>Mines clientes</h3>
+  {% for m in mines %}
+  <div style="border:1px solid var(--ge-border);border-radius:10px;padding:12px 14px;margin-bottom:10px">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <strong style="font-size:16px">{{ m.name }}</strong>
+      {% if m.type == "parraine" %}<span class="ge-pill ok">PARRAINÉ</span><span style="color:var(--ge-muted);font-size:12px">votre espace a été créé par cette mine, abonnement inclus</span>
+      {% else %}<span class="ge-pill warn" style="background:#4d6cc9;color:#fff">INVITÉ</span><span style="color:var(--ge-muted);font-size:12px">depuis le {{ m.depuis }}</span>{% endif %}
+      {% if not m.actif %}<span class="ge-pill bad">TRANSMISSION SUSPENDUE PAR LA MINE</span>{% endif %}
+    </div>
+    {% if is_admin %}
+    <form method="post" class="ge-form" style="margin-top:10px">
+      {% csrf_token %}<input type="hidden" name="action" value="engins"><input type="hidden" name="parent" value="{{ m.parent }}">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="tous" value="1" {% if m.tous %}checked{% endif %} style="width:auto"> Partager tous mes engins avec cette mine</label>
+      {% if engins %}
+      <div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0">
+        {% for e in engins %}<label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" name="engins" value="{{ e.id }}" {% if e.id in m.sel %}checked{% endif %} style="width:auto"> {{ e.id }} <span style="color:var(--ge-muted);font-size:12px">{{ e.type }}</span></label>{% endfor %}
+      </div>
+      {% endif %}
+      <p style="color:var(--ge-muted);font-size:12px;margin:4px 0 8px">Si vous travaillez pour plusieurs mines, cochez seulement les engins affectés à celle-ci (décochez « tous »). Avec un partage partiel, la mine reçoit la production et les heures de ces engins, mais pas votre sécurité, vos explosifs ni votre attachement.</p>
+      <button type="submit" class="btn-primary">Enregistrer le partage</button>
+    </form>
+    {% if m.type == "invite" %}
+    <form method="post" style="margin-top:6px" onsubmit="return confirm('Quitter cette mine ? Elle ne recevra plus vos données.')">{% csrf_token %}<input type="hidden" name="action" value="quitter"><input type="hidden" name="parent" value="{{ m.parent }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px;padding:0">Quitter cette mine</button></form>
+    {% endif %}
+    {% endif %}
+  </div>
+  {% empty %}
+  <p style="color:var(--ge-muted)">Vous n'êtes rattaché à aucune mine pour le moment.</p>
+  {% endfor %}
+</div>
+
+{% if is_admin %}
+<div class="content-card">
+  <h3>Rejoindre une mine avec un code d'invitation</h3>
+  <form method="post" class="ge-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;max-width:560px">
+    {% csrf_token %}<input type="hidden" name="action" value="accept">
+    <div style="flex:1;min-width:200px"><label>Code reçu de la mine</label><input type="text" name="code" required placeholder="GE-XXXX-XXXX" style="text-transform:uppercase"></div>
+    <button type="submit" class="btn-primary">Rejoindre</button>
+  </form>
+  <p style="color:var(--ge-muted);font-size:12px">Votre compte, votre historique et votre abonnement restent les vôtres. Vous pouvez travailler pour plusieurs mines à la fois et quitter une mine à tout moment.</p>
+</div>
+{% endif %}
+{% else %}
 <div class="dash-header">
   <h1>🤝 Réseau — mes sous-traitants</h1>
   <p>Créez l'espace de vos sous-traitants : ils saisissent leurs données une seule fois, vous les recevez ici directement (production, heures, sécurité, explosifs, attachement)</p>
@@ -34,7 +86,7 @@
     {% for r in rows %}
       <tr{% if not r.active %} style="opacity:.55"{% endif %}>
         <td><a href="?month={{ month }}&st={{ r.id }}" style="color:var(--ge-gold)"><strong>{{ r.name }}</strong></a><br><span style="color:#7d8c9a;font-size:11px">{{ r.id }}</span></td>
-        <td>{{ r.activite|default:"—" }}</td>
+        <td>{{ r.activite|default:"—" }}<br>{% if r.type == "parraine" %}<span style="color:#5cc28a;font-size:11px">parrainé</span>{% else %}<span style="color:#8fa8ff;font-size:11px">invité (indépendant)</span>{% endif %}{% if r.partiel %}<br><span style="color:#7d8c9a;font-size:11px">{{ r.nb_engins_partages }} engin(s) partagé(s)</span>{% endif %}</td>
         <td style="text-align:right">{{ r.minerai|floatformat:0 }}</td><td style="text-align:right">{{ r.sterile|floatformat:0 }}</td><td style="text-align:right">{{ r.voyages|floatformat:0 }}</td>
         <td style="text-align:right">{{ r.marche|floatformat:0 }}</td>
         <td style="text-align:right">{% if r.dispo is not None %}{{ r.dispo }} %{% else %}—{% endif %}</td><td style="text-align:right">{% if r.uoa is not None %}{{ r.uoa }} %{% else %}—{% endif %}</td>
@@ -43,7 +95,7 @@
         <td style="text-align:right">{{ r.explosifs.kg|default:0|floatformat:0 }}</td>
         <td style="text-align:right"><strong>{{ r.attachement.ca|default:0|floatformat:0 }}</strong></td>
         <td>{% if r.active %}<span style="color:#5cc28a">actif</span>{% else %}<span style="color:#e06c6c">suspendu</span>{% endif %}
-          {% if is_admin %}<form method="post" style="margin-top:4px" onsubmit="return confirm('Confirmer ?')">{% csrf_token %}<input type="hidden" name="child" value="{{ r.id }}">{% if r.active %}<input type="hidden" name="action" value="suspend"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px;padding:0">Suspendre</button>{% else %}<input type="hidden" name="action" value="reactivate"><button type="submit" style="background:none;border:none;color:#5cc28a;cursor:pointer;font-size:12px;padding:0">Réactiver</button>{% endif %}</form>{% endif %}</td>
+          {% if is_admin %}<form method="post" style="margin-top:4px" onsubmit="return confirm('Confirmer ?')">{% csrf_token %}<input type="hidden" name="child" value="{{ r.id }}">{% if r.active %}<input type="hidden" name="action" value="suspend"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px;padding:0">Suspendre</button>{% else %}<input type="hidden" name="action" value="reactivate"><button type="submit" style="background:none;border:none;color:#5cc28a;cursor:pointer;font-size:12px;padding:0">Réactiver</button>{% endif %}</form>{% if r.type == "invite" %}<form method="post" style="margin-top:2px" onsubmit="return confirm('Détacher ce sous-traitant ? Il garde son propre espace.')">{% csrf_token %}<input type="hidden" name="child" value="{{ r.id }}"><input type="hidden" name="action" value="detacher"><button type="submit" style="background:none;border:none;color:#7d8c9a;cursor:pointer;font-size:12px;padding:0">Détacher</button></form>{% endif %}{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -99,7 +151,21 @@
     <div><button type="submit" class="btn-primary">Créer l'espace du sous-traitant</button></div>
   </form>
   {% endif %}
-  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Le sous-traitant reçoit un espace complet à son nom (engins, saisies, comptes de ses équipes), au même type de mine que vous. Son abonnement est inclus dans le vôtre : il reste actif tant que votre abonnement l'est et que vous ne le suspendez pas. Transmettez-lui l'identifiant et le mot de passe : il pourra le changer et créer ses propres utilisateurs dans son onglet Admin.</p>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Sous-traitant <b>parrainé</b> : le sous-traitant reçoit un espace complet à son nom (engins, saisies, comptes de ses équipes), au même type de mine que vous. Son abonnement est inclus dans le vôtre : il reste actif tant que votre abonnement l'est et que vous ne le suspendez pas. Transmettez-lui l'identifiant et le mot de passe : il pourra le changer et créer ses propres utilisateurs dans son onglet Admin.</p>
 </div>
+
+<div class="content-card">
+  <h3>Inviter un sous-traitant qui a déjà son compte GEMining</h3>
+  {% if new_code %}<div style="border:1px dashed var(--ge-gold);border-radius:10px;padding:12px;margin-bottom:10px;text-align:center"><div style="color:var(--ge-muted);font-size:12px">Code à transmettre au sous-traitant</div><div style="font-family:Oswald,sans-serif;font-size:30px;font-weight:700;color:var(--ge-gold);letter-spacing:.06em">{{ new_code }}</div><div style="color:var(--ge-muted);font-size:12px">Il le saisit dans son onglet Réseau › « Rejoindre une mine ».</div></div>{% endif %}
+  <form method="post" style="margin:0 0 10px">{% csrf_token %}<input type="hidden" name="action" value="invite"><button type="submit" class="btn-primary"{% if quota_max is not None and quota_used >= quota_max %} disabled title="Limite du forfait atteinte"{% endif %}>Créer un code d'invitation</button></form>
+  {% if invitations %}
+  <table class="ge-table">
+    <thead><tr><th>Code</th><th>Créé le</th><th>Expire le</th><th></th></tr></thead>
+    <tbody>{% for i in invitations %}<tr><td><strong>{{ i.code }}</strong></td><td>{{ i.cree_le }}</td><td>{{ i.expire }}</td><td><form method="post" style="margin:0">{% csrf_token %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="code" value="{{ i.code }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px;padding:0">Annuler</button></form></td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Sous-traitant <b>invité</b> : il garde son propre espace, son historique et son abonnement (Pack Sous-traitant). Il choisit les engins qu'il partage avec vous. Le code est valable 7 jours et ne sert qu'une fois. Il compte dans votre nombre de sous-traitants actifs.</p>
+</div>
+{% endif %}
 {% endif %}
 {% endblock %}

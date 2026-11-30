@@ -69,8 +69,9 @@ def normalize_mine_type(t):
     return t if t in MINE_TYPES else ""
 
 
-# Onglets sans objet pour une entreprise sous-traitante (pas d'usine, pas de réseau).
-HIDDEN_FOR_SOUS_TRAITANT = {"usine", "reseau"}
+# Onglets sans objet pour une entreprise sous-traitante (pas d'usine). L'onglet
+# Réseau reste visible : le sous-traitant y gère ses mines clientes (invitations).
+HIDDEN_FOR_SOUS_TRAITANT = {"usine"}
 
 
 def authorized_tabs(user: dict, mine_type=None, profil=None):

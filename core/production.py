@@ -265,9 +265,15 @@ def has_voyages(tid):
         return conn.execute("SELECT 1 FROM voyages LIMIT 1").fetchone() is not None
 
 
-def summary(tid, cfg, start, end):
-    """Synthèse de la période [start, end] (dates AAAA-MM-JJ incluses)."""
+def summary(tid, cfg, start, end, engins=None):
+    """Synthèse de la période [start, end] (dates AAAA-MM-JJ incluses).
+
+    engins : None = tous les voyages ; sinon seuls les voyages dont le camion ou
+    le chargeur fait partie de la liste (partage partiel avec une mine)."""
     recs = list_voyages(tid, start, end)
+    if engins is not None:
+        _keep = set(engins)
+        recs = [r for r in recs if r.get("camion_id") in _keep or r.get("chargeur_id") in _keep]
     dens = {m["code"]: m["densite"] for m in cfg["materiaux"]}
     labels = {m["code"]: m["label"] for m in cfg["materiaux"]}
 
