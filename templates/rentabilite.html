@@ -68,9 +68,9 @@
     <tbody>
     {% for l in s.lignes_facture %}
       <tr><td>{{ l.libelle }}</td><td>{{ l.client|default:"—" }}</td><td>{{ l.base_label }}</td>
-        <td style="text-align:right">{% if l.quantite is not None %}{{ l.quantite|floatformat:1 }}{% else %}<span style="color:#e06c6c">non mesurée</span>{% endif %}</td>
-        <td style="text-align:right">{{ l.prix|floatformat:0 }}</td><td style="text-align:right"><strong>{% if l.montant is not None %}{{ l.montant|floatformat:0 }}{% else %}—{% endif %}</strong></td>
-        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ce tarif ?')">{% csrf_token %}<input type="hidden" name="action" value="del_tarif"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="rec_id" value="{{ l.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>
+        <td style="text-align:right">{% if l.auto %}—{% elif l.quantite is not None %}{{ l.quantite|floatformat:1 }}{% else %}<span style="color:#e06c6c">non mesurée</span>{% endif %}</td>
+        <td style="text-align:right">{% if l.prix is not None %}{{ l.prix|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right"><strong>{% if l.montant is not None %}{{ l.montant|floatformat:0 }}{% else %}—{% endif %}</strong></td>
+        {% if can_edit %}<td>{% if not l.auto %}<form method="post" onsubmit="return confirm('Supprimer ce tarif ?')">{% csrf_token %}<input type="hidden" name="action" value="del_tarif"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="rec_id" value="{{ l.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
       <tr style="border-top:2px solid #2a3a4a"><td colspan="5"><strong>Total facturable</strong></td><td style="text-align:right"><strong>{{ s.ca|floatformat:0 }}</strong></td>{% if can_edit %}<td></td>{% endif %}</tr>
     </tbody>
@@ -96,7 +96,7 @@
     <thead><tr><th>Catégorie</th><th>Type</th><th style="text-align:right">Montant (FCFA)</th></tr></thead>
     <tbody>
     {% for c in s.par_categorie %}
-      <tr><td>{{ c.label }}{% if c.key == "carburant" and s.carburant_source == "ravitaillements" %} <span style="color:#7d8c9a;font-size:11px">(repris de {{ s.carburant_n }} ravitaillement(s), converti au taux du jour)</span>{% endif %}</td>
+      <tr><td>{{ c.label }}{% if c.key == "carburant" %}{% if s.carburant_source == "ravitaillements" %} <span style="color:#7d8c9a;font-size:11px">(repris de {{ s.carburant_n }} ravitaillement(s), converti au taux du jour)</span>{% elif s.carburant_source == "gestion_cuves" %} <span style="color:#7d8c9a;font-size:11px">(onglet Carburant : sorties vers vos engins au coût moyen du stock)</span>{% elif s.carburant_source == "achats" %} <span style="color:#7d8c9a;font-size:11px">(onglet Carburant : achats du mois)</span>{% elif s.carburant_source == "fourni_mine" %} <span style="color:#7d8c9a;font-size:11px">(fourni par la mine : 0 ; la surconsommation est retenue sur l'attachement)</span>{% endif %}{% endif %}</td>
         <td>{% if c.type == "cash" %}coût cash{% else %}AISC{% endif %}</td><td style="text-align:right">{{ c.montant|floatformat:0 }}</td></tr>
     {% endfor %}
       <tr style="border-top:2px solid #2a3a4a"><td colspan="2"><strong>Total</strong></td><td style="text-align:right"><strong>{{ s.cout_total|floatformat:0 }}</strong></td></tr>

@@ -2,79 +2,198 @@
 {% block title %}Carburant — GOOD ENGINEERS OS{% endblock %}
 {% block content %}
 <div class="dash-header">
-  <h1>⛽ Carburant &amp; forex</h1>
-  <p>Consommation, coûts et rentabilité — saisie multi-devise</p>
+  <h1>⛽ Gestion du carburant</h1>
+  <p>{{ s.mode_label }}</p>
 </div>
 
 {% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
 
-<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
-  <div class="dashboard-kpi kpi-border-accent">
-    <div class="kpi-lab">⛽ Conso. jour parc</div>
-    <div class="kpi-val">{{ total_conso }} L</div>
-    <div class="kpi-sub">Estimé</div>
-  </div>
-  <div class="dashboard-kpi {% if total_renta >= 0 %}kpi-border-success{% else %}kpi-border-danger{% endif %}">
-    <div class="kpi-lab">💰 Rentabilité nette</div>
-    <div class="kpi-val">{{ total_renta }} FCFA</div>
-    <div class="kpi-sub">1 USD = {{ cfa_rate }} FCFA</div>
-  </div>
-  <div class="dashboard-kpi kpi-border-accent">
-    <div class="kpi-lab">💱 Taux du jour (API)</div>
-    <div class="kpi-val" style="font-size:22px;">1 USD = {{ rates.CFA|floatformat:0 }} CFA</div>
-    <div class="kpi-sub">1 USD = {{ rates.EUR|floatformat:2 }} EUR</div>
-  </div>
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center">
+  <label style="color:#9fb0c0;font-size:13px">Mois</label>
+  <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+         style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+</form>
+
+<!-- ═══ Indicateurs ═══ -->
+<div class="kpi-grid">
+  {% if s.mode == "cuve_mine" %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🚛 Livraisons pétroliers</div><div class="kpi-val">{{ s.l_entrees|floatformat:0 }} L</div><div class="kpi-sub">{{ s.montant_entrees|floatformat:0 }} FCFA{% if s.prix_moyen %} · {{ s.prix_moyen }} FCFA/L{% endif %}</div></div>
+  <div class="dashboard-kpi {% if s.nb_alertes_livraison %}kpi-border-danger{% else %}kpi-border-muted{% endif %}"><div class="kpi-lab">📋 Écarts de livraison</div><div class="kpi-val">{{ s.nb_alertes_livraison }}</div><div class="kpi-sub">BL hors tolérance{% if cfg.tol_livraison_pct is not None %} (± {{ cfg.tol_livraison_pct }} %){% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🛢 Stock théorique</div><div class="kpi-val">{{ s.stock_theorique|floatformat:0 }} L</div><div class="kpi-sub">coût moyen {% if s.cmup %}{{ s.cmup }} FCFA/L{% else %}—{% endif %}</div></div>
+  {% elif s.mode == "fourni_par_mine" %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">📥 Reçu de la mine</div><div class="kpi-val">{{ s.recu|floatformat:0 }} L</div><div class="kpi-sub">bons de carburant du mois</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">📏 Allocation contractuelle</div><div class="kpi-val">{% if s.allocation is not None %}{{ s.allocation|floatformat:0 }} L{% else %}—{% endif %}</div><div class="kpi-sub">{% if cfg.norme_valeur %}{{ cfg.norme_valeur }} {% if cfg.norme_type == "l_par_h" %}L/h × {{ s.activite }} h{% else %}L/t × {{ s.activite }} t{% endif %}{% else %}norme non renseignée{% endif %}</div></div>
+  <div class="dashboard-kpi {% if s.surconsommation %}kpi-border-danger{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">⚠️ Surconsommation</div><div class="kpi-val">{% if s.surconsommation is not None %}{{ s.surconsommation|floatformat:0 }} L{% else %}—{% endif %}</div><div class="kpi-sub">retenue {% if s.retenue is not None %}{{ s.retenue|floatformat:0 }} FCFA{% else %}—{% endif %} sur l'attachement</div></div>
+  {% else %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🧾 Achats du mois</div><div class="kpi-val">{{ s.l_entrees|floatformat:0 }} L</div><div class="kpi-sub">{{ s.montant_entrees|floatformat:0 }} FCFA</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">💲 Prix moyen payé</div><div class="kpi-val">{% if s.prix_moyen %}{{ s.prix_moyen }}{% else %}—{% endif %}</div><div class="kpi-sub">FCFA/L · base contrat {% if cfg.prix_base %}{{ cfg.prix_base }}{% else %}—{% endif %}</div></div>
+  <div class="dashboard-kpi {% if s.variation_pct and s.variation_pct > 0 %}kpi-border-warning{% else %}kpi-border-muted{% endif %}"><div class="kpi-lab">📈 Variation vs base</div><div class="kpi-val">{% if s.variation_pct is not None %}{{ s.variation_pct }} %{% else %}—{% endif %}</div><div class="kpi-sub">ajustement reporté dans l'attachement (Rentabilité)</div></div>
+  {% endif %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⚙️ Consommation flotte</div><div class="kpi-val">{% if s.lh_flotte %}{{ s.lh_flotte }} L/h{% else %}—{% endif %}</div><div class="kpi-sub">{% if s.l_par_t %}{{ s.l_par_t }} L/t déplacée{% else %}L/t : pas de voyages{% endif %}{% if s.cout_par_t %} · {{ s.cout_par_t }} FCFA/t{% endif %}</div></div>
 </div>
 
-<div style="display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px;" class="carb-grid">
-  <div class="content-card">
-    <h3>📋 Tableau de bord énergétique</h3>
-    <div style="overflow-x:auto;">
-      <table class="ge-table">
-        <thead><tr>
-          <th>ID</th><th>Type</th><th>Conso. voyage (L)</th><th>Conso. shift (L)</th>
-          <th>Conso. jour (L)</th><th>Conso. mois (L)</th>
-          <th>Rev. jour (FCFA)</th><th>Coût fuel (FCFA)</th><th>Rentabilité (FCFA)</th>
-        </tr></thead>
-        <tbody>
-          {% for f in fuel_rows %}
-          <tr>
-            <td><strong>{{ f.id }}</strong></td><td>{{ f.type }}</td>
-            <td>{{ f.voyage }}</td><td>{{ f.shift }}</td><td>{{ f.jour }}</td><td>{{ f.mois }}</td>
-            <td>{{ f.rev }}</td><td>{{ f.cout }}</td>
-            <td style="font-weight:700;color:{% if f.renta >= 0 %}#2ecc71{% else %}#e74c3c{% endif %};">{{ f.renta }}</td>
-          </tr>
-          {% empty %}
-          <tr><td colspan="9" style="text-align:center;color:#A9BDB2;">Aucune machine</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+<!-- ═══ Formules ═══ -->
+<div class="content-card">
+  <h3>🧮 Méthode de calcul ({{ s.mode_label }})</h3>
+  <ul style="margin:0;padding-left:18px;color:#c9d6e2;font-size:13px;line-height:1.7">
+  {% if s.mode == "cuve_mine" %}
+    <li><strong>Volume à 15 °C</strong> = volume × [1 − β × (température − 15)]{% if cfg.beta %}, β = {{ cfg.beta }} /°C{% else %} — <span style="color:#f5b800">β non renseigné : volumes non corrigés</span>{% endif %}.</li>
+    <li><strong>Écart de livraison</strong> = (volume mesuré − volume du BL) ÷ volume du BL.</li>
+    <li><strong>Réconciliation de cuve</strong> : stock théorique = jauge d'ouverture + livraisons − distributions ; écart = jauge de clôture − théorique (en % des distributions). Jaugeage en début de journée, avant tout mouvement.</li>
+    <li><strong>Coût du carburant consommé</strong> = litres distribués × coût moyen pondéré du stock (CMUP) → repris dans Rentabilité.</li>
+    <li><strong>Carburant des sous-traitants</strong> : distributions à un destinataire sous-traitant, valorisées au CMUP, à refacturer ou à rapprocher de leur norme.</li>
+  {% elif s.mode == "fourni_par_mine" %}
+    <li><strong>Allocation</strong> = norme contractuelle × activité réelle du mois (heures H-mètre ou tonnes des voyages).</li>
+    <li><strong>Surconsommation</strong> = max(0, litres reçus de la mine − allocation).</li>
+    <li><strong>Retenue</strong> = surconsommation × prix de refacturation → ligne négative automatique dans l'attachement (Rentabilité). Le carburant fourni ne compte pas dans vos coûts.</li>
+  {% else %}
+    <li><strong>Prix moyen du mois</strong> = Σ montants ÷ Σ litres achetés.</li>
+    <li><strong>Ajustement (clause d'indexation)</strong> = attachement × part du carburant × (prix du mois − prix de base) ÷ prix de base → ligne automatique dans l'attachement (positive : à facturer ; négative : à déduire).</li>
+    <li><strong>Coût carburant</strong> = achats du mois → repris dans Rentabilité.</li>
+  {% endif %}
+    <li><strong>Consommation par engin</strong> = litres distribués ÷ heures de marche (L/h) et ÷ tonnes transportées (L/t), comparée à la référence L/h de l'engin.</li>
+  </ul>
+</div>
 
+{% if s.mode == "cuve_mine" %}
+<div class="content-card">
+  <h3>🛢 Réconciliation des cuves</h3>
+  {% if s.recon %}
+  <div style="overflow-x:auto"><table class="ge-table">
+    <thead><tr><th>Cuve</th><th>Période</th><th style="text-align:right">Ouverture</th><th style="text-align:right">+ Livraisons</th><th style="text-align:right">− Distributions</th><th style="text-align:right">= Théorique</th><th style="text-align:right">Jaugé</th><th style="text-align:right">Écart (L)</th><th style="text-align:right">Écart (%)</th></tr></thead>
+    <tbody>{% for r in s.recon %}{% if r.ok %}<tr{% if r.alerte %} style="background:rgba(224,108,108,.12)"{% endif %}><td><strong>{{ r.cuve }}</strong></td><td>{{ r.du }} → {{ r.au }}</td><td style="text-align:right">{{ r.ouverture|floatformat:0 }}</td><td style="text-align:right">{{ r.entrees }}</td><td style="text-align:right">{{ r.sorties }}</td><td style="text-align:right">{{ r.theorique }}</td><td style="text-align:right">{{ r.jauge|floatformat:0 }}</td><td style="text-align:right{% if r.ecart < 0 %};color:#e06c6c{% endif %}"><strong>{{ r.ecart }}</strong></td><td style="text-align:right">{% if r.ecart_pct is not None %}{{ r.ecart_pct }} %{% else %}—{% endif %}{% if r.alerte %} ⚠{% endif %}</td></tr>{% else %}<tr><td><strong>{{ r.cuve }}</strong></td><td colspan="8" style="color:#7d8c9a">{{ r.motif }}</td></tr>{% endif %}{% endfor %}</tbody>
+  </table></div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Écart négatif = carburant manquant (fuite, vol, distribution non saisie, compteur à étalonner).{% if cfg.tol_stock_pct is not None %} Tolérance : ± {{ cfg.tol_stock_pct }} %.{% endif %}</p>
+  {% else %}<p style="color:#7d8c9a">Déclarez vos cuves dans les paramètres et saisissez des jaugeages.</p>{% endif %}
+</div>
+{% if s.sous_traitants %}
+<div class="content-card">
+  <h3>🤝 Carburant distribué aux sous-traitants</h3>
+  <table class="ge-table"><thead><tr><th>Sous-traitant</th><th style="text-align:right">Litres</th><th style="text-align:right">Valeur au coût moyen (FCFA)</th></tr></thead>
+    <tbody>{% for t in s.sous_traitants %}<tr><td>{{ t.nom }}</td><td style="text-align:right">{{ t.litres|floatformat:0 }}</td><td style="text-align:right">{% if t.valeur is not None %}{{ t.valeur|floatformat:0 }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endif %}
+{% endif %}
+
+<div class="content-card">
+  <h3>🚜 Consommation par engin — {{ month }}</h3>
+  {% if s.engins %}
+  <div style="overflow-x:auto"><table class="ge-table">
+    <thead><tr><th>Engin</th><th style="text-align:right">Litres</th><th style="text-align:right">Heures de marche</th><th style="text-align:right">L/h</th><th style="text-align:right">Référence L/h</th><th style="text-align:right">Écart</th><th style="text-align:right">L/t</th></tr></thead>
+    <tbody>{% for e in s.engins %}<tr><td><strong>{{ e.engin }}</strong></td><td style="text-align:right">{{ e.litres|floatformat:0 }}</td><td style="text-align:right">{% if e.heures %}{{ e.heures }}{% else %}—{% endif %}</td><td style="text-align:right">{% if e.lh %}{{ e.lh }}{% else %}—{% endif %}</td><td style="text-align:right">{% if e.ref %}{{ e.ref }}{% else %}—{% endif %}</td><td style="text-align:right{% if e.ecart_ref_pct and e.ecart_ref_pct > 15 %};color:#e06c6c{% endif %}">{% if e.ecart_ref_pct is not None %}{{ e.ecart_ref_pct }} %{% else %}—{% endif %}</td><td style="text-align:right">{% if e.lt is not None %}{{ e.lt }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Heures : Données ingénierie (H-mètre) ; tonnes : Production (voyages). Écart en rouge au-delà de +15 % de la référence.</p>
+  {% else %}<p style="color:#7d8c9a">Aucune distribution aux engins ce mois.</p>{% endif %}
+</div>
+
+{% if can_edit %}
+<div class="actions-grid">
   <div class="content-card">
-    <h3>➕ Saisie plein</h3>
+    {% if s.mode == "cuve_mine" %}<h3>🚛 Livraison d'un pétrolier</h3>{% elif s.mode == "fourni_par_mine" %}<h3>📥 Carburant reçu de la mine</h3>{% else %}<h3>🧾 Achat de carburant</h3>{% endif %}
     <form method="post" class="ge-form">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="fuel">
-      <label>Engin</label>
-      <select name="machine_id" required>
-        {% for id in machine_ids %}<option value="{{ id }}">{{ id }}</option>{% endfor %}
-      </select>
-      <label>Quantité (litres)</label>
-      <input type="number" name="litres" min="1" step="0.1" required>
-      <label>Devise</label>
-      <select name="devise" id="devise"><option>CFA</option><option>EUR</option><option>USD</option></select>
-      <label>Prix du litre</label>
-      <input type="number" name="prix" id="prix" step="0.01" value="600" required>
-      <button type="submit" class="btn-primary">Valider le plein</button>
+      {% csrf_token %}<input type="hidden" name="action" value="entree">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>{% if s.mode == "fourni_par_mine" %}Mine / dépôt{% elif s.mode == "achat_propre" %}Station / fournisseur{% else %}Pétrolier{% endif %}</label>
+      <input type="text" name="fournisseur" list="dl-fournisseurs">
+      <datalist id="dl-fournisseurs">{% for f in cfg.fournisseurs %}<option value="{{ f }}">{% endfor %}</datalist>
+      {% if s.mode == "cuve_mine" %}
+      <label>Cuve de réception{% if cfg.cuves %} *{% endif %}</label><select name="cuve"><option value="">—</option>{% for c in cfg.cuves %}<option>{{ c.nom }}</option>{% endfor %}</select>
+      <label>N° du bon de livraison *</label><input type="text" name="bl" required>
+      {% else %}
+      <label>N° du bon / reçu</label><input type="text" name="bl">
+      {% endif %}
+      <label>Volume du bon (L)</label><input type="number" step="any" min="0" name="volume_bl">
+      <label>Volume mesuré à la réception (L)</label><input type="number" step="any" min="0" name="volume_mesure" placeholder="jauge ou compteur">
+      {% if s.mode == "cuve_mine" %}<label>Température du produit (°C)</label><input type="number" step="any" name="temperature">{% endif %}
+      {% if s.mode != "fourni_par_mine" %}<label>Prix unitaire facturé (FCFA/L) *</label><input type="number" step="any" min="0" name="prix_l" required>{% endif %}
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer</button>
     </form>
   </div>
+  <div class="content-card">
+    <h3>⛽ Distribution à un engin</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="sortie">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      {% if cfg.cuves %}<label>Cuve / citerne</label><select name="cuve"><option value="">—</option>{% for c in cfg.cuves %}<option>{{ c.nom }}</option>{% endfor %}</select>{% endif %}
+      <label>Engin *</label><input type="text" name="engin" list="dl-engins" required>
+      <datalist id="dl-engins">{% for m in machines %}<option value="{{ m.id }}">{{ m.type }} · {{ m.model }}</option>{% endfor %}</datalist>
+      <label>Litres *</label><input type="number" step="any" min="0" name="litres" required>
+      <label>Horamètre de l'engin</label><input type="number" step="any" min="0" name="horametre">
+      {% if s.mode == "cuve_mine" %}
+      <label>Sous-traitant destinataire (laisser vide pour vos engins)</label><input type="text" name="destinataire" list="dl-st">
+      <datalist id="dl-st">{% for n in st_names %}<option value="{{ n }}">{% endfor %}</datalist>
+      {% endif %}
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+    </form>
+  </div>
+  {% if cfg.cuves %}
+  <div class="content-card">
+    <h3>📏 Jaugeage de cuve</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="jaugeage">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Cuve *</label><select name="cuve">{% for c in cfg.cuves %}<option>{{ c.nom }}</option>{% endfor %}</select>
+      <label>Volume jaugé (L) *</label><input type="number" step="any" min="0" name="volume" required>
+      <label>Note</label><input type="text" name="note" placeholder="Jauge manuelle, sonde…">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">À faire en début de journée, avant toute livraison ou distribution.</p>
+    </form>
+  </div>
+  {% endif %}
 </div>
-{% endblock %}
-{% block body_extra %}
-<script>
-  const dev = document.getElementById('devise'), prix = document.getElementById('prix');
-  dev && dev.addEventListener('change', () => { prix.value = dev.value === 'CFA' ? 600 : 1.5; });
-</script>
+
+<div class="content-card">
+  <h3>⚙️ Paramètres carburant</h3>
+  <form method="post" class="ge-form">
+    {% csrf_token %}<input type="hidden" name="action" value="config">
+    <label>Mode de gestion</label>
+    <select name="mode">{% for k, l in modes %}<option value="{{ k }}"{% if cfg.mode == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 14px;margin-top:8px">
+      <div><label>Fournisseurs (un par ligne)</label><textarea name="fournisseurs" rows="3">{{ fournisseurs_txt }}</textarea></div>
+      <div><label>Cuves : « nom;capacité (L) », une par ligne</label><textarea name="cuves" rows="3" placeholder="Cuve principale;100000">{{ cuves_txt }}</textarea></div>
+      <div><label>β dilatation du gasoil (par °C)</label><input type="number" step="any" min="0" name="beta" value="{% if cfg.beta %}{{ cfg.beta }}{% endif %}" placeholder="valeur de votre fournisseur"></div>
+      <div><label>Tolérance écart de livraison (%)</label><input type="number" step="any" min="0" name="tol_livraison_pct" value="{% if cfg.tol_livraison_pct is not None %}{{ cfg.tol_livraison_pct }}{% endif %}"></div>
+      <div><label>Tolérance écart de stock (%)</label><input type="number" step="any" min="0" name="tol_stock_pct" value="{% if cfg.tol_stock_pct is not None %}{{ cfg.tol_stock_pct }}{% endif %}"></div>
+      <div><label>Norme contractuelle (sous-traitant fourni)</label><select name="norme_type">{% for k, l in normes %}<option value="{{ k }}"{% if cfg.norme_type == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div><label>Valeur de la norme</label><input type="number" step="any" min="0" name="norme_valeur" value="{% if cfg.norme_valeur %}{{ cfg.norme_valeur }}{% endif %}"></div>
+      <div><label>Prix de refacturation (FCFA/L)</label><input type="number" step="any" min="0" name="prix_refacturation" value="{% if cfg.prix_refacturation %}{{ cfg.prix_refacturation }}{% endif %}"></div>
+      <div><label>Prix de base du contrat (FCFA/L, achat propre)</label><input type="number" step="any" min="0" name="prix_base" value="{% if cfg.prix_base %}{{ cfg.prix_base }}{% endif %}"></div>
+      <div><label>Part du carburant dans les tarifs (%)</label><input type="number" step="any" min="0" name="part_carburant_pct" value="{% if cfg.part_carburant_pct %}{{ cfg.part_carburant_pct }}{% endif %}"></div>
+    </div>
+    {% if machines %}
+    <label style="margin-top:10px">Consommation de référence par engin (L/h, fiche constructeur ou historique)</label>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px">
+      {% for m in machines %}<div><label style="font-weight:500">{{ m.id }} <span style="color:#7d8c9a">{{ m.model }}</span></label><input type="number" step="any" min="0" name="ref_{{ m.id }}" value="{{ m.ref }}"></div>{% endfor %}
+    </div>
+    {% endif %}
+    <button type="submit" class="btn-primary" style="margin-top:10px">Enregistrer les paramètres</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>📥 Entrées du mois ({{ s.entrees|length }})</h3>
+    {% if s.entrees %}
+    <div style="overflow-x:auto"><table class="ge-table">
+      <thead><tr><th>Date</th><th>Fournisseur</th><th>Cuve</th><th>BL</th><th style="text-align:right">Bon (L)</th><th style="text-align:right">Mesuré (L)</th><th style="text-align:right">Retenu (L)</th><th style="text-align:right">Écart</th><th style="text-align:right">FCFA/L</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>{% for e in s.entrees %}<tr{% if e.alerte %} style="background:rgba(224,108,108,.12)"{% endif %}><td>{{ e.date }}</td><td>{{ e.fournisseur }}</td><td>{{ e.cuve }}</td><td>{{ e.bl }}</td><td style="text-align:right">{% if e.volume_bl %}{{ e.volume_bl|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right">{% if e.volume_mesure %}{{ e.volume_mesure|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right"><strong>{{ e.volume_retenu|floatformat:0 }}</strong>{% if e.temperature is not None and cfg.beta %}<br><span style="color:#7d8c9a;font-size:11px">à 15 °C ({{ e.temperature }} °C)</span>{% endif %}</td><td style="text-align:right">{% if e.ecart_pct is not None %}{{ e.ecart_pct }} %{% else %}—{% endif %}</td><td style="text-align:right">{% if e.prix_l %}{{ e.prix_l|floatformat:0 }}{% else %}—{% endif %}</td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="table" value="carb_entrees"><input type="hidden" name="rec_id" value="{{ e.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p style="color:#7d8c9a">Aucune entrée ce mois.</p>{% endif %}
+  </div>
+  <div class="content-card">
+    <h3>⛽ Distributions du mois ({{ s.sorties|length }})</h3>
+    {% if s.sorties %}
+    <div style="overflow-x:auto"><table class="ge-table">
+      <thead><tr><th>Date</th><th>Cuve</th><th>Engin</th><th>Destinataire</th><th style="text-align:right">Litres</th><th style="text-align:right">Horamètre</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>{% for x in s.sorties %}<tr><td>{{ x.date }}</td><td>{{ x.cuve|default:"—" }}</td><td><strong>{{ x.engin }}</strong></td><td>{{ x.destinataire|default:"—" }}</td><td style="text-align:right">{{ x.litres|floatformat:0 }}</td><td style="text-align:right">{% if x.horametre %}{{ x.horametre }}{% else %}—{% endif %}</td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="table" value="carb_sorties"><input type="hidden" name="rec_id" value="{{ x.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p style="color:#7d8c9a">Aucune distribution ce mois.</p>{% endif %}
+  </div>
+</div>
 {% endblock %}

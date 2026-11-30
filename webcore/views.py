@@ -255,46 +255,68 @@ def cycles_view(request):
 # CARBURANT — consommation, coûts, saisie de plein (multi-devise)
 # ---------------------------------------------------------------------------
 def carburant_view(request):
-    from core.market import get_exchange_rates
+    """Gestion du carburant : grande mine (pétroliers, cuves) ou sous-traitant
+    (fourni par la mine avec norme, ou achat propre avec indexation)."""
+    from core import carburant_gestion as cg
     tid = _tenant(request)
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    who = request.ge_user.get("user", "Système")
+    month = (request.GET.get("month") or date.today().strftime("%Y-%m"))[:7]
     manager = FleetManager(tid)
-    rates = get_exchange_rates()
-    message = None
-
-    if request.method == "POST" and request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False:
-        mid = request.POST.get("machine_id")
-        try:
-            q = float(request.POST.get("litres", 0))
-            devise = request.POST.get("devise", "USD")
-            p_input = float(request.POST.get("prix", 0))
-        except (TypeError, ValueError):
-            q, devise, p_input = 0, "USD", 0
-        if devise == "CFA":
-            p_usd = p_input / rates["CFA"] if rates["CFA"] else p_input
-        elif devise == "EUR":
-            p_usd = p_input / rates["EUR"] if rates["EUR"] else p_input
+    machine_ids = [m.id for m in manager.machines]
+    cfg = cg.load_config(tid)
+    message, error = None, None
+    if request.method == "POST" and can_edit:
+        a, P = request.POST.get("action"), request.POST
+        ok, msg = True, None
+        if a == "entree":
+            ok, msg = cg.add_entree(tid, cfg, P, who)
+        elif a == "sortie":
+            ok, msg = cg.add_sortie(tid, cfg, P, who, machine_ids)
+        elif a == "jaugeage":
+            ok, msg = cg.add_jaugeage(tid, P, who)
+        elif a == "delete":
+            cg.delete(tid, P.get("table"), P.get("rec_id")); msg = "Saisie supprimée."
+        elif a == "config":
+            raw = storage.load_tenant_json(tid, cg.CONFIG_FILE, {}) or {}
+            raw["mode"] = P.get("mode") if P.get("mode") in cg.MODES else cfg["mode"]
+            raw["fournisseurs"] = [x.strip() for x in (P.get("fournisseurs") or "").splitlines() if x.strip()]
+            cuves = []
+            for line in (P.get("cuves") or "").splitlines():
+                parts = [x.strip() for x in line.split(";")]
+                if parts and parts[0]:
+                    cuves.append({"nom": parts[0][:40], "capacite": cg._num(parts[1], 0) if len(parts) > 1 else None})
+            raw["cuves"] = cuves
+            for k in ("beta", "tol_livraison_pct", "tol_stock_pct", "norme_valeur", "prix_refacturation", "prix_base", "part_carburant_pct"):
+                raw[k] = cg._num(P.get(k), 0)
+            raw["norme_type"] = P.get("norme_type") if P.get("norme_type") in cg.NORMES else "l_par_h"
+            refs = {}
+            for mid in machine_ids:
+                v = cg._num(P.get("ref_" + mid), 0)
+                if v:
+                    refs[mid] = v
+            raw["ref_lh"] = refs
+            cg.save_config(tid, raw)
+            msg = "Paramètres carburant enregistrés."
+        if ok:
+            message = msg
         else:
-            p_usd = p_input
-        m = manager.get(mid)
-        if m and q > 0:
-            m.add_fuel(q, p_usd, devise, p_input)
-            message = f"Plein ajouté à {mid} — {q:.0f} L (converti : {p_usd:.3f} $/L)."
-            manager = FleetManager(tid)  # recharger
-
-    rows = manager.get_summary_rows()
-    # Montants convertis en FCFA (les données sont stockées en USD).
-    cfa = rates.get("CFA", 610.0)
-    total_conso = col_sum_int(rows, "Conso. Jour (L)")
-    total_renta = round(col_sum_int(rows, "Rentabilité ($)") * cfa)
-    fuel_rows = [{"id": r["ID"], "type": r["Type"], "voyage": r["Conso. Voyage (L)"],
-                  "shift": r["Conso. Shift (L)"], "jour": r["Conso. Jour (L)"], "mois": r["Conso. Mois (L)"],
-                  "rev": round(r["Rev. Jour ($)"] * cfa), "cout": round(r["Coût Fuel ($)"] * cfa),
-                  "renta": round(r["Rentabilité ($)"] * cfa)}
-                 for r in rows]
+            error = msg
+        cfg = cg.load_config(tid)
+    s = cg.synthese(tid, month)
+    try:
+        from core.reseau import children
+        st_names = [c["name"] for c in children(tid)]
+    except Exception:
+        st_names = []
     ctx = {
-        "message": message, "rates": rates, "cfa_rate": round(cfa),
-        "total_conso": total_conso, "total_renta": total_renta,
-        "fuel_rows": fuel_rows, "machine_ids": [r["ID"] for r in rows],
+        "message": message, "error": error, "can_edit": can_edit, "month": month, "today": date.today().isoformat(),
+        "s": s, "cfg": cfg, "modes": list(cg.MODES.items()), "normes": list(cg.NORMES.items()),
+        "machines": [{"id": m.id, "model": m.model, "type": m.type, "ref": cfg["ref_lh"].get(m.id) or ""} for m in manager.machines],
+        "st_names": st_names,
+        "fournisseurs_txt": "\n".join(cfg["fournisseurs"]),
+        "cuves_txt": "\n".join("%s;%s" % (c["nom"], int(c["capacite"]) if c["capacite"] else "") for c in cfg["cuves"]),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "carburant.html", ctx)
 
