@@ -1251,6 +1251,9 @@ def console_view(request):
                         for _t, _m in storage.get_tenants_registry().items():
                             if (_m.get("plan") or "").strip().lower() == old_name:
                                 storage.update_tenant(_t, {"plan": new_name})
+        elif action == "sauvegarder":
+            from core import sauvegarde as _sv
+            ok, message = _sv.run_backup()
         elif action == "toggle_active":
             reg = storage.get_tenants_registry()
             t = storage.safe_tenant_id(request.POST.get("tid"))
@@ -1329,8 +1332,22 @@ def console_view(request):
            "mine_type_choices": mine_type_choices,
            "forfaits": _reseau.forfaits(), "forfaits_mine": _reseau.forfaits("mine"),
            "forfaits_st": _reseau.forfaits("sous_traitant"),
+           "sauvegardes": __import__("core.sauvegarde", fromlist=["x"]).list_backups(),
+           "sauvegarde_info": __import__("core.sauvegarde", fromlist=["x"]).last_info(),
            "today": date.today().isoformat(), "year_end": date.today().replace(month=12, day=31).isoformat()}
     return render(request, "console.html", ctx)
+
+
+def console_backup_download(request, name):
+    """Téléchargement d'une archive de sauvegarde — Gestionnaire uniquement."""
+    from django.http import FileResponse, Http404
+    from core import sauvegarde
+    if (getattr(request, "ge_user", None) or {}).get("role") != "Gestionnaire":
+        return _forbidden(request, "console")
+    p = sauvegarde.path_for(name)
+    if not p:
+        raise Http404("Sauvegarde introuvable")
+    return FileResponse(open(p, "rb"), as_attachment=True, filename=name)
 
 
 # ---------------------------------------------------------------------------

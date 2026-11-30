@@ -84,9 +84,9 @@ class UserManager:
 
     # -- persistance -------------------------------------------------------
     def persist_users(self):
-        db = get_database()
-        db["users_list"] = self.users_db
-        save_database(db)
+        from .storage import update_database
+        users = self.users_db
+        update_database(lambda db: db.__setitem__("users_list", users))
 
     def reload_users_from_disk(self):
         db = get_database()

@@ -159,6 +159,13 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 - **Plusieurs mines par sous-traitant** : registre `liens` [{parent, actif, engins, depuis}] en plus de `parent_tid` (parrainé). Pour chaque mine, le sous-traitant choisit les engins partagés (None = tous). Partage partiel → la mine reçoit production + heures de ces engins seulement (filtre `engins` dans `production.summary` et `kpi.fleet_kpis`), pas sécurité/explosifs/attachement.
 - Suspension côté mine : parrainé → accès du sous-traitant suspendu ; invité → seule la transmission est suspendue. « Détacher » (mine) / « Quitter » (sous-traitant) pour les invités.
 
+### Fondations (fiabilité)
+- **Tests dans le dépôt** : `python tests/run_all.py` (chaque test dans son processus). Tests métier sans Django + `tests/test_pages.py` (toutes les pages, 2 comptes mine/sous-traitant, ancienne et nouvelle interface, console, sauvegarde, pointeuse, invitation) quand Django est installé. **Lancés automatiquement sur chaque PR** (GitHub Actions `.github/workflows/tests.yml`) : ne pas fusionner si rouge.
+- **Registre protégé** : toute écriture de `app_database.json` passe par `storage.update_database(fn)` (verrou fichier `fcntl` + relecture sous verrou). Avant : 53 modifications perdues sur 80 en écriture simultanée (test `test_concurrence.py`) ; après : 0. Cache du cours de l'or déplacé dans `market_cache.json`.
+- **Sauvegardes automatiques** (`core/sauvegarde.py`) : une archive par jour (première requête après 2 h), copies SQLite cohérentes, 14 gardées dans `/data/backups`. Console : « Sauvegarder maintenant » + téléchargement. Commande : `python manage.py sauvegarder`. ⚠️ Même serveur que les données : télécharger une archive chaque semaine (ou brancher un envoi externe).
+- **Plus d'employés fictifs** à la création d'un espace (RH vide).
+- ⚠️ Comptes de démarrage créés si la base est vide (`admin/admin`, `gestionnaire/ge-plateforme`, `rh/rh`, `visiteur/visiteur`) : vérifier qu'ils ont été changés ou supprimés en production.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

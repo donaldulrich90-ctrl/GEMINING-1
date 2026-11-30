@@ -1,0 +1,24 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dépendances
+        run: pip install -r requirements.txt
+      - name: Vérification Django
+        env:
+          GE_SECRET_KEY: ci-only
+          GE_DATA_ROOT: /tmp/ge-ci-data
+        run: python manage.py check
+      - name: Tests (métier + toutes les pages)
+        run: python tests/run_all.py
