@@ -5,6 +5,7 @@ from django.utils.safestring import mark_safe
 
 from core import storage
 from core.permissions import authorized_tabs
+from core.navigation import group_tabs
 
 
 # Devises courantes affichées en tête de liste du convertisseur.
@@ -53,16 +54,24 @@ def navigation(request):
     rates = {"CFA": 610.0, "EUR": 0.92}
     all_rates = {"USD": 1.0, "EUR": 0.92, "CFA": 610.0, "XOF": 610.0}
     names = {}
-    gold_oz = 2000.0
+    gold_oz = None          # jamais de cours inventé : None = indisponible
+    gold_status, gold_src, gold_ts = "indisponible", "", ""
+    rates_status, rates_ts = "fallback", ""
     try:
-        from core.market import get_exchange_rates, get_gold_price, get_all_rates, CURRENCY_NAMES
+        from core.market import (get_exchange_rates, get_gold_price, get_all_rates,
+                                 get_rates_status, CURRENCY_NAMES)
         rates = get_exchange_rates()
         all_rates = get_all_rates()
+        rates_status, rates_ts = get_rates_status()
         names = CURRENCY_NAMES
-        gold_oz = get_gold_price().get("price_per_ounce_usd", 2000.0)
+        g = get_gold_price()
+        gold_oz = g.get("price_per_ounce_usd")
+        gold_status = g.get("status", "indisponible")
+        gold_src = g.get("source", "")
+        gold_ts = g["timestamp"].strftime("%d/%m %H:%M") if g.get("timestamp") else ""
     except Exception:
         pass
-    gold_gram_usd = gold_oz / 31.1035
+    gold_gram_usd = (gold_oz / 31.1035) if gold_oz else None
 
     # Options du convertisseur : courantes d'abord, puis le reste alphabétique.
     codes = [c for c in all_rates.keys() if c != "CFA"]  # CFA = alias de XOF
@@ -103,9 +112,18 @@ def navigation(request):
         "ge_rates_all_json": mark_safe(json.dumps(all_rates)),
         "ge_ccy_options": options,
         "ge_unread": unread,
-        "ge_gold_oz_usd": round(gold_oz, 2),
-        "ge_gold_oz_cfa": round(gold_oz * rates.get("CFA", 610.0)),
-        "ge_gold_gram_cfa": round(gold_gram_usd * rates.get("CFA", 610.0)),
+        "ge_gold_oz_usd": round(gold_oz, 2) if gold_oz else None,
+        "ge_gold_oz_cfa": round(gold_oz * rates.get("CFA", 610.0)) if gold_oz else None,
+        "ge_gold_gram_usd": round(gold_gram_usd, 2) if gold_gram_usd else None,
+        "ge_gold_gram_cfa": round(gold_gram_usd * rates.get("CFA", 610.0)) if gold_gram_usd else None,
+        "ge_gold_status": gold_status,
+        "ge_gold_source": gold_src,
+        "ge_gold_ts": gold_ts,
+        "ge_rates_status": rates_status,
+        "ge_rates_ts": rates_ts[11:16] if len(rates_ts) >= 16 else rates_ts,
+        # Nouvelle interface (essai) : cookie ge_ui=v2 posé depuis l'en-tête.
+        "ge_ui_v2": request.COOKIES.get("ge_ui") == "v2",
+        "nav_groups": group_tabs(tabs, {"messagerie": unread, "besoins": besoins_open}),
         "ge_is_admin": is_admin,
         # « administrateur général du compte client » = rôle Administrateur.
         "ge_is_general_admin": (role == "Administrateur"),
