@@ -7,10 +7,10 @@
   SQLite (pas de fichier à moitié écrit), le registre sous son verrou.
 - On garde les 14 dernières archives dans /data/backups.
 
-Important : ces archives sont sur le MÊME serveur que les données. Elles
-protègent contre une erreur ou une corruption, pas contre la perte du serveur :
-il faut en télécharger une régulièrement (console) ou configurer un envoi
-externe.
+Les archives locales protègent contre une erreur ou une corruption. Contre la
+perte du serveur : envoi automatique, chiffré, vers un stockage externe dès que
+c'est configuré (voir core/sauvegarde_externe.py), et téléchargement depuis la
+console.
 """
 import json
 import os
@@ -90,8 +90,9 @@ def _copy_sqlite(src, dst):
         s.close()
 
 
-def run_backup():
-    """Fait une archive. Renvoie (ok, message). Une seule à la fois (verrou)."""
+def run_backup(externe=True):
+    """Fait une archive (et l'envoie hors serveur si c'est configuré).
+    Renvoie (ok, message). Une seule à la fois (verrou)."""
     root = storage.data_root()
     bdir = backup_dir()
     lockf = open(os.path.join(bdir, ".backup.lock"), "a+")
@@ -145,7 +146,17 @@ def run_backup():
         st.update({"derniere": name, "date": datetime.now().strftime("%Y-%m-%d"),
                    "heure": datetime.now().strftime("%H:%M"), "fichiers": n})
         _save_state(st)
-        return True, "Sauvegarde faite : %s (%d fichiers)." % (name, n)
+        msg = "Sauvegarde faite : %s (%d fichiers)." % (name, n)
+        if externe:
+            from . import sauvegarde_externe as ext
+            if ext.etat_config()[0]:
+                ok_ext, msg_ext = ext.envoyer(os.path.join(bdir, name))
+                st = _state()
+                st["externe"] = {"date": datetime.now().strftime("%Y-%m-%d"), "heure": datetime.now().strftime("%H:%M"),
+                                 "ok": ok_ext, "message": msg_ext, "archive": name}
+                _save_state(st)
+                msg += " " + msg_ext
+        return True, msg
     finally:
         if _fcntl is not None:
             try:
@@ -180,3 +191,8 @@ def _safe_run():
         run_backup()
     except Exception:
         pass
+
+
+def lancer_en_arriere_plan():
+    """Pour la console : l'envoi externe peut durer plus longtemps qu'une requête."""
+    threading.Thread(target=_safe_run, daemon=True).start()

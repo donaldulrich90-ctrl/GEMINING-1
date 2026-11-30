@@ -52,7 +52,14 @@
       <h3>💾 Sauvegardes des données</h3>
       <p style="color:#A9BDB2;font-size:13px;">Une sauvegarde complète est faite automatiquement chaque jour (après 2 h), les 14 dernières sont gardées.
       {% if sauvegarde_info.date %}Dernière : <strong>{{ sauvegarde_info.date }} à {{ sauvegarde_info.heure }}</strong> ({{ sauvegarde_info.fichiers }} fichiers).{% else %}<strong style="color:#e06c6c">Aucune sauvegarde faite pour l'instant.</strong>{% endif %}</p>
-      <p style="color:#e0a86c;font-size:13px;">Ces archives sont sur le même serveur que les données : <strong>téléchargez-en une au moins chaque semaine</strong> et gardez-la ailleurs (ordinateur, disque, Google Drive).</p>
+      {% if externe_ok %}
+      <p style="font-size:13px;"><span class="ge-pill ok">HORS SERVEUR : ACTIVÉ</span> Chaque sauvegarde est chiffrée puis envoyée vers le stockage externe.
+      {% if sauvegarde_info.externe %}Dernier envoi : <strong>{{ sauvegarde_info.externe.date }} à {{ sauvegarde_info.externe.heure }}</strong> —
+        {% if sauvegarde_info.externe.ok %}<span style="color:#5cc28a">{{ sauvegarde_info.externe.message }}</span>{% else %}<span style="color:#e06c6c">{{ sauvegarde_info.externe.message }}</span>{% endif %}
+      {% else %}Aucun envoi pour l'instant : cliquez sur « Sauvegarder maintenant » pour tester.{% endif %}</p>
+      {% else %}
+      <p style="color:#e0a86c;font-size:13px;"><span class="ge-pill warn">HORS SERVEUR : NON CONFIGURÉ</span> Les archives ne sont que sur ce serveur. Variables à renseigner dans Coolify : {{ externe_manque|join:", " }}. En attendant, <strong>téléchargez-en une chaque semaine</strong>.</p>
+      {% endif %}
       <form method="post" style="margin:0 0 10px">{% csrf_token %}<input type="hidden" name="action" value="sauvegarder"><button class="btn-primary">Sauvegarder maintenant</button></form>
       {% if sauvegardes %}
       <table class="ge-table">
