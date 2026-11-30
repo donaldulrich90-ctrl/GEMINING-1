@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Explosifs — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>🧨 Registre des explosifs &amp; tirs</h1>
+  <p>Magasin : réceptions, sorties, retours, destructions, inventaire · tirs : consommé vs plan de tir, facteur de poudre</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center">
+  <label style="color:#9fb0c0;font-size:13px">Mois</label>
+  <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+         style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+</form>
+
+<div class="kpi-grid">
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">💥 Tirs du mois</div><div class="kpi-val">{{ tirs_tot.nb }}</div><div class="kpi-sub">{{ tirs_tot.kg|floatformat:0 }} kg d'explosif consommés</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⚗️ Facteur de poudre</div><div class="kpi-val">{% if tirs_tot.fp_bcm is not None %}{{ tirs_tot.fp_bcm }}{% else %}—{% endif %}</div><div class="kpi-sub">kg / BCM (tirs avec volume renseigné)</div></div>
+  <div class="dashboard-kpi {% if tirs_tot.depassements %}kpi-border-danger{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">⚠️ Tirs au-dessus du plan</div><div class="kpi-val">{{ tirs_tot.depassements }}</div><div class="kpi-sub">consommé > charge prévue</div></div>
+</div>
+
+<div class="content-card">
+  <h3>📦 Stock du magasin</h3>
+  <table class="ge-table">
+    <thead><tr><th>Produit</th><th style="text-align:right">Stock</th><th>Unité</th><th style="text-align:right">Seuil d'alerte</th></tr></thead>
+    <tbody>{% for p in stocks %}<tr{% if p.negatif or p.bas %} style="background:rgba(224,108,108,.12)"{% endif %}><td><strong>{{ p.label }}</strong></td><td style="text-align:right">{{ p.stock }}{% if p.negatif %} <span style="color:#e06c6c">⚠ négatif</span>{% elif p.bas %} <span style="color:#e06c6c">⚠ sous le seuil</span>{% endif %}</td><td>{{ p.unite }}</td><td style="text-align:right">{% if p.seuil is not None %}{{ p.seuil }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if can_edit %}
+  <form method="post" class="ge-form" style="margin-top:10px">
+    {% csrf_token %}<input type="hidden" name="action" value="seuils">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px">
+      {% for p in produits %}<div><label>Seuil {{ p.label }} ({{ p.unite }})</label><input type="number" step="any" min="0" name="seuil_{{ forloop.counter0 }}" value="{% if p.seuil is not None %}{{ p.seuil }}{% endif %}"></div>{% endfor %}
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:8px">Enregistrer les seuils</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if can_edit %}
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>💥 1. Déclarer un tir</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="tir">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>N° de tir</label><input type="text" name="numero" placeholder="T-…">
+      <label>Bloc / zone *</label><input type="text" name="zone" required>
+      <label>Nombre de trous</label><input type="number" step="1" min="0" name="nb_trous">
+      <label>Mètres forés</label><input type="number" step="any" min="0" name="metres_fores">
+      <label>Volume abattu (BCM)</label><input type="number" step="any" min="0" name="volume_bcm">
+      <label>ou tonnage abattu (t)</label><input type="number" step="any" min="0" name="tonnes">
+      <label>Charge prévue — plan de tir (kg)</label><input type="number" step="any" min="0" name="charge_prevue_kg">
+      <label>Boutefeu</label><input type="text" name="boutefeu">
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer le tir</button>
+    </form>
+  </div>
+  <div class="content-card">
+    <h3>📒 2. Mouvement du magasin</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="mouvement">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Type *</label><select name="type">{% for k, l in types_mvt %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+      <label>Produit *</label><select name="produit">{% for p in produits %}<option value="{{ p.code }}">{{ p.label }} ({{ p.unite }})</option>{% endfor %}</select>
+      <label>Quantité * (négative seulement pour un ajustement)</label><input type="number" step="any" name="quantite" required>
+      <label>Tir (obligatoire pour sortie / retour)</label>
+      <select name="tir_id"><option value="">—</option>{% for t in tirs_recent %}<option value="{{ t.id }}">{{ t.date }} · {{ t.numero|default:"tir" }} · {{ t.zone }}</option>{% endfor %}</select>
+      <label>Référence du bon (livraison, sortie, PV)</label><input type="text" name="reference">
+      <label>Boutefeu</label><input type="text" name="boutefeu">
+      <label>Magasinier</label><input type="text" name="magasinier">
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer le mouvement</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Une sortie ou une destruction supérieure au stock est refusée. Le registre est conservé tel quel : corrigez par un mouvement inverse ou un ajustement d'inventaire.</p>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>💥 Tirs du mois ({{ tirs|length }})</h3>
+  {% if tirs %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th>N°</th><th>Zone</th><th style="text-align:right">Trous</th><th style="text-align:right">m forés</th><th style="text-align:right">BCM</th><th style="text-align:right">t</th><th style="text-align:right">Prévu (kg)</th><th style="text-align:right">Consommé (kg)</th><th style="text-align:right">Écart</th><th style="text-align:right">kg/BCM</th><th style="text-align:right">Détonateurs</th><th>Boutefeu</th></tr></thead>
+    <tbody>{% for t in tirs %}<tr{% if t.depassement %} style="background:rgba(224,108,108,.12)"{% endif %}><td>{{ t.date }}</td><td>{{ t.numero|default:"—" }}</td><td>{{ t.zone }}</td><td style="text-align:right">{% if t.nb_trous is not None %}{{ t.nb_trous|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right">{% if t.metres_fores is not None %}{{ t.metres_fores|floatformat:1 }}{% else %}—{% endif %}</td><td style="text-align:right">{% if t.volume_bcm is not None %}{{ t.volume_bcm|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right">{% if t.tonnes is not None %}{{ t.tonnes|floatformat:0 }}{% else %}—{% endif %}</td>
+      <td style="text-align:right">{% if t.charge_prevue_kg is not None %}{{ t.charge_prevue_kg|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right"><strong>{{ t.kg|floatformat:1 }}</strong></td>
+      <td style="text-align:right{% if t.depassement %};color:#e06c6c{% endif %}">{% if t.ecart_kg is not None %}{{ t.ecart_kg }}{% else %}—{% endif %}</td>
+      <td style="text-align:right">{% if t.fp_bcm is not None %}{{ t.fp_bcm }}{% elif t.fp_t is not None %}{{ t.fp_t }} /t{% else %}—{% endif %}</td><td style="text-align:right">{{ t.detonateurs }}</td><td>{{ t.boutefeu }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p style="color:#7d8c9a">Aucun tir ce mois.</p>{% endif %}
+</div>
+
+<div class="content-card">
+  <h3>📒 Registre du magasin — {{ month }}</h3>
+  {% if registre %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th>Mouvement</th><th>Produit</th><th style="text-align:right">Quantité</th><th style="text-align:right">Solde</th><th>Référence</th><th>Boutefeu</th><th>Magasinier</th><th>Saisi par</th></tr></thead>
+    <tbody>{% for m in registre %}<tr><td>{{ m.date }}</td><td>{{ m.type_label }}</td><td>{{ m.produit_label }}</td><td style="text-align:right">{% if m.signe > 0 %}+{% endif %}{{ m.signe }} {{ m.unite }}</td><td style="text-align:right"><strong>{{ m.solde }}</strong></td><td>{{ m.reference|default:"—" }}</td><td>{{ m.boutefeu }}</td><td>{{ m.magasinier }}</td><td>{{ m.saisi_par }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Registre chronologique avec solde courant par produit. Imprimez cette page (Ctrl+P) pour l'archive réglementaire du mois.</p>
+  {% else %}<p style="color:#7d8c9a">Aucun mouvement ce mois.</p>{% endif %}
+</div>
+{% endblock %}

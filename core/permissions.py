@@ -28,6 +28,7 @@ TABS = [
     ("DONNÉES INGÉNIERIE",   "📐 ING.",        "donnees_ingenierie",   "ingenierie"),
     ("MESSAGERIE",           "💬 MESSAGERIE",  "messagerie",           "messagerie"),
     ("SST",                  "🦺 SST",         "sst",                  "sst"),
+    ("EXPLOSIFS",            "🧨 EXPLOSIFS",   "sst",                  "explosifs"),
     ("MARCHÉ OR",            "🥇 OR",          None,                   "marche-or"),
     ("VALIDATION OPÉRATEUR", "✅ VALIDATION",  "validation_operateur", "validation"),
 ]
