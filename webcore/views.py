@@ -108,7 +108,32 @@ def dashboard_view(request):
         for r in rows
     ]
 
+    # Mois en cours : indicateurs calculés sur les saisies datées (modèle de temps).
+    mtd = None
+    try:
+        from core import kpi as _kpi_mod
+        from core import production as _prod_mod
+        m_start = date.today().replace(day=1).isoformat()
+        m_end = date.today().isoformat()
+        res = _kpi_mod.fleet_kpis(tenant_id, m_start, m_end)
+        mtd = dict(res["fleet"]) if res else {}
+        pcfg = _prod_mod.load_config(tenant_id)
+        if _prod_mod.has_voyages(tenant_id):
+            ps = _prod_mod.summary(tenant_id, pcfg, m_start, m_end)
+            mtd.update({"prod_source": "voyages", "minerai": ps["minerai"], "sterile": ps["sterile"],
+                        "total": ps["total"], "ratio": ps["ratio"], "onces": ps["onces"]})
+        else:
+            from core.db import get_connection
+            with get_connection(tenant_id) as conn:
+                r = conn.execute("SELECT COALESCE(SUM(production_tonnes),0) t FROM manual_entries "
+                                 "WHERE entry_date >= ? AND entry_date <= ?", (m_start, m_end)).fetchone()
+            mtd.update({"prod_source": "saisies", "total": round(r["t"] or 0, 1)})
+        mtd["mois"] = date.today().strftime("%m/%Y")
+    except Exception:
+        mtd = None
+
     context = {
+        "mtd": mtd,
         "today_str": date.today().strftime("%d/%m/%Y"),
         "kpi": {
             "total_machines": total_machines, "machines_actives": machines_actives,
@@ -142,27 +167,29 @@ def _mine_type(request):
 # CYCLES — analyse de performance de la flotte
 # ---------------------------------------------------------------------------
 def cycles_view(request):
-    manager = FleetManager(_tenant(request))
+    """Performance de la flotte : modèle de temps (dispo méca, UoA, EU, MTBF/MTTR)
+    calculé sur les saisies datées et les engins planifiés du mois."""
+    from core import kpi
+    tid = _tenant(request)
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    message = None
+    month = (request.GET.get("month") or date.today().strftime("%Y-%m"))[:7]
+    if request.method == "POST" and can_edit:
+        pm = (request.POST.get("plan_month") or month)[:7]
+        if request.POST.get("action") == "planned_reset":
+            kpi.clear_planned_month(tid, pm)
+            message = "Engins planifiés de %s effacés : toute la flotte est comptée." % pm
+        elif request.POST.get("action") == "planned":
+            kpi.save_planned_month(tid, pm, request.POST.getlist("planned"))
+            message = "Engins planifiés de %s enregistrés." % pm
+        month = pm
+    start, end = kpi.month_bounds(month)
+    if request.GET.get("start") and request.GET.get("end") and request.GET.get("start") <= request.GET.get("end"):
+        start, end = request.GET.get("start")[:10], request.GET.get("end")[:10]
+    res = kpi.fleet_kpis(tid, start, end) or {"fleet": {}, "rows": [], "machine_ids": []}
+    planned_month = kpi.load_planned(tid).get(month)
+    manager = FleetManager(tid)
     rows = manager.get_summary_rows()
-    perf = []
-    for r in rows:
-        hj = r["H. Run Jour"] or 0
-        tph = round(r["Production (T)"] / hj, 2) if hj > 0 else 0
-        cph = round(r["Cycles"] / hj, 2) if hj > 0 else 0
-        eff = round(hj / 24 * 100, 1) if hj > 0 else 0
-        perf.append({"id": r["ID"], "type": r["Type"], "operateur": r["Opérateur"],
-                     "statut": r["Statut"], "cycles": r["Cycles"], "production": r["Production (T)"],
-                     "tps_cycle": r["Tps Cycle Moy (min)"], "h_jour": round(hj, 1),
-                     "tph": tph, "cph": cph, "eff": eff})
-    perf.sort(key=lambda x: x["tph"], reverse=True)
-    for i, p in enumerate(perf, 1):
-        p["rang"] = i
-    tph_vals = [p["tph"] for p in perf]
-    avg_tph = round(sum(tph_vals) / len(tph_vals), 2) if tph_vals else 0
-    cph_vals = [p["cph"] for p in perf]
-    avg_cph = round(sum(cph_vals) / len(cph_vals), 2) if cph_vals else 0
-    best = perf[0] if perf else None
-    top = perf[:10]
 
     # Performance par opérateur (via StaffManager)
     from core.staff import StaffManager
@@ -183,13 +210,17 @@ def cycles_view(request):
     for i, o in enumerate(op_perf, 1):
         o["rang"] = i
 
+    top = [r for r in res["rows"] if r["uoa"] is not None][:10]
     ctx = {
-        "perf": perf,
-        "kpi": {"avg_tph": avg_tph, "avg_cph": avg_cph,
-                "best_id": best["id"] if best else "—", "best_tph": best["tph"] if best else 0,
-                "total_prod": sum(p["production"] for p in perf)},
-        "bar_json": mark_safe(json.dumps({"ids": [p["id"] for p in top], "values": [p["tph"] for p in top]})),
+        "message": message, "can_edit": can_edit, "month": month, "start": start, "end": end,
+        "f": res["fleet"], "perf_rows": res["rows"],
+        "planned_month": planned_month,
+        "machines_plan": [{"id": m.id, "model": m.model, "type": m.type,
+                           "checked": (planned_month is None) or (m.id in planned_month)}
+                          for m in manager.machines],
+        "bar_json": mark_safe(json.dumps({"ids": [r["id"] for r in top], "values": [r["uoa"] for r in top]})),
         "op_perf": op_perf,
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
     }
     return render(request, "cycles.html", ctx)
 

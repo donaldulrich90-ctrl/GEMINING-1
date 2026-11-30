@@ -1,67 +1,119 @@
 {% extends "base.html" %}
-{% block title %}Cycles — GOOD ENGINEERS OS{% endblock %}
+{% block title %}Performance flotte — GOOD ENGINEERS OS{% endblock %}
 {% block content %}
 <div class="dash-header">
-  <h1>🔄 Cycles &amp; performance</h1>
-  <p>Rendement de la flotte — tonnes/heure, cycles/heure, efficacité</p>
+  <h1>🔄 Performance de la flotte</h1>
+  <p>Modèle de temps calculé sur les saisies datées : disponibilité mécanique · utilisation de la disponibilité (UoA) · utilisation effective · MTBF / MTTR · tonnes/heure</p>
 </div>
 
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <label style="color:#9fb0c0;font-size:13px">Mois</label>
+  <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+         style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <span style="color:#7d8c9a;font-size:13px">ou du</span>
+  <input type="date" name="start" value="{{ start }}" style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <span style="color:#7d8c9a;font-size:13px">au</span>
+  <input type="date" name="end" value="{{ end }}" style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <button type="submit" class="btn-primary" style="width:auto;padding:8px 14px">Afficher</button>
+</form>
+<p style="color:#7d8c9a;font-size:12px;margin:-6px 0 14px">Période : du {{ f.start }} au {{ f.end_effectif }} ({{ f.jours }} j, bornée à aujourd'hui) · {{ f.engins_planifies }} engin(s) planifié(s) sur {{ f.engins }}</p>
+
+{% if f.mois_sans_plan %}
+<div class="content-card" style="border-color:rgba(245,184,0,.5)">
+  ⚠️ Engins planifiés non définis pour : {% for m in f.mois_sans_plan %}{{ m }}{% if not forloop.last %}, {% endif %}{% endfor %}. <strong>Toute la flotte est comptée comme planifiée</strong> pour ces mois. Définissez la liste ci-dessous.
+</div>
+{% endif %}
+
 <div class="kpi-grid">
-  <div class="dashboard-kpi kpi-border-accent">
-    <div class="kpi-lab">📊 Moyenne tonnes/heure</div>
-    <div class="kpi-val">{{ kpi.avg_tph }}</div>
-    <div class="kpi-sub">T/h sur la flotte</div>
-  </div>
-  <div class="dashboard-kpi kpi-border-success">
-    <div class="kpi-lab">🏆 Meilleur engin</div>
-    <div class="kpi-val">{{ kpi.best_id }}</div>
-    <div class="kpi-sub">{{ kpi.best_tph }} T/h</div>
-  </div>
-  <div class="dashboard-kpi kpi-border-accent">
-    <div class="kpi-lab">📦 Production totale</div>
-    <div class="kpi-val">{{ kpi.total_prod }} t</div>
-    <div class="kpi-sub">Cumul flotte</div>
-  </div>
-  <div class="dashboard-kpi kpi-border-muted">
-    <div class="kpi-lab">⚡ Cycles/heure moy.</div>
-    <div class="kpi-val">{{ kpi.avg_cph }}</div>
-    <div class="kpi-sub">cy/h</div>
-  </div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🔧 Disponibilité mécanique</div><div class="kpi-val">{% if f.dispo is not None %}{{ f.dispo }} %{% else %}—{% endif %}</div><div class="kpi-sub">{{ f.disponible|floatformat:0 }} h dispo / {{ f.calendrier|floatformat:0 }} h calendrier</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⚙️ UoA</div><div class="kpi-val">{% if f.uoa is not None %}{{ f.uoa }} %{% else %}—{% endif %}</div><div class="kpi-sub">{{ f.marche|floatformat:0 }} h de marche / {{ f.disponible|floatformat:0 }} h dispo</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">📈 Utilisation effective</div><div class="kpi-val">{% if f.eu is not None %}{{ f.eu }} %{% else %}—{% endif %}</div><div class="kpi-sub">marche / calendrier</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🛠 Pannes</div><div class="kpi-val">{{ f.n_pannes }}</div><div class="kpi-sub">MTBF {% if f.mtbf is not None %}{{ f.mtbf }} h{% else %}—{% endif %} · MTTR {% if f.mttr is not None %}{{ f.mttr }} h{% else %}—{% endif %}</div></div>
+</div>
+
+<div class="content-card">
+  <h3>⏱ Modèle de temps de la flotte planifiée</h3>
+  <table class="ge-table">
+    <tbody>
+      <tr><td>Heures calendrier (24 h × jours planifiés)</td><td style="text-align:right"><strong>{{ f.calendrier|floatformat:1 }} h</strong></td></tr>
+      <tr><td>− Pannes / arrêts non programmés</td><td style="text-align:right">{{ f.pannes_h|floatformat:1 }} h</td></tr>
+      <tr><td>− Maintenance programmée</td><td style="text-align:right">{{ f.maint_prog_h|floatformat:1 }} h</td></tr>
+      <tr><td><strong>= Heures disponibles</strong></td><td style="text-align:right"><strong>{{ f.disponible|floatformat:1 }} h</strong></td></tr>
+      <tr><td>− Attentes opérationnelles / autres arrêts</td><td style="text-align:right">{{ f.attente_h|floatformat:1 }} h</td></tr>
+      <tr><td>− Temps non justifié par les saisies</td><td style="text-align:right{% if f.non_justifie < 0 %};color:#e06c6c{% endif %}">{{ f.non_justifie|floatformat:1 }} h</td></tr>
+      <tr><td><strong>= Heures de marche (H-mètre)</strong></td><td style="text-align:right"><strong>{{ f.marche|floatformat:1 }} h</strong></td></tr>
+    </tbody>
+  </table>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Sources : heures de marche = Données ingénierie › saisie par shift ; arrêts = Données ingénierie › Pannes et arrêts (Panne et Arrêt non programmé = pannes ; Arrêt programmé = maintenance programmée ; Attente et Autre = attentes). {% if f.non_justifie < 0 %}<span style="color:#e06c6c">Temps non justifié négatif : des heures de marche ou d'arrêt sont en trop (doublon ou erreur de saisie).</span>{% endif %}{% if f.hors_plan_h %} {{ f.hors_plan_h|floatformat:1 }} h de marche ont été saisies pour des engins non planifiés : elles ne sont pas comptées dans l'UoA.{% endif %}</p>
 </div>
 
 <div class="content-card" style="margin-top:16px;">
-  <h3>🏭 Top 10 — performance (tonnes/heure)</h3>
+  <h3>🏭 UoA par engin (top 10)</h3>
   <div class="chart-box" id="chart-perf"></div>
 </div>
 
 <div class="content-card">
-  <h3>📋 Classement des engins</h3>
+  <h3>📋 Indicateurs par engin</h3>
   <div style="overflow-x:auto;">
     <table class="ge-table">
       <thead><tr>
-        <th>Rang</th><th>ID</th><th>Type</th><th>Opérateur</th><th>Statut</th>
-        <th>Cycles</th><th>Production (T)</th><th>Tps cycle (min)</th>
-        <th>H. Run Jour</th><th>Tonnes/h</th><th>Cycles/h</th><th>Efficacité</th>
+        <th>Engin</th><th>Type</th><th style="text-align:right">Jours plan.</th><th style="text-align:right">Calendrier (h)</th>
+        <th style="text-align:right">Pannes (h)</th><th style="text-align:right">Maint. prog. (h)</th><th style="text-align:right">Attente (h)</th>
+        <th style="text-align:right">Marche (h)</th><th style="text-align:right">Dispo méca</th><th style="text-align:right">UoA</th><th style="text-align:right">EU</th>
+        <th style="text-align:right">Nb pannes</th><th style="text-align:right">MTBF (h)</th><th style="text-align:right">MTTR (h)</th>
+        <th style="text-align:right">Tonnes</th><th style="text-align:right">t/h</th>
       </tr></thead>
       <tbody>
-        {% for p in perf %}
-        <tr>
-          <td>{{ p.rang }}</td><td><strong>{{ p.id }}</strong></td><td>{{ p.type }}</td>
-          <td>{{ p.operateur }}</td>
-          <td>{% if p.statut == 'Active' %}<span class="badge badge-active">{{ p.statut }}</span>{% elif p.statut == 'Panne' %}<span class="badge badge-panne">{{ p.statut }}</span>{% else %}<span class="badge badge-other">{{ p.statut }}</span>{% endif %}</td>
-          <td>{{ p.cycles }}</td><td>{{ p.production }}</td><td>{{ p.tps_cycle }}</td>
-          <td>{{ p.h_jour }}</td><td>{{ p.tph }}</td><td>{{ p.cph }}</td><td>{{ p.eff }} %</td>
+        {% for r in perf_rows %}
+        <tr{% if not r.jours_planifies %} style="opacity:.55"{% endif %}>
+          <td><strong>{{ r.id }}</strong><br><span style="color:#A9BDB2;font-size:11px">{{ r.model }}</span></td><td>{{ r.type }}</td>
+          <td style="text-align:right">{{ r.jours_planifies }}</td><td style="text-align:right">{{ r.calendrier|floatformat:0 }}</td>
+          <td style="text-align:right">{{ r.pannes_h|floatformat:1 }}</td><td style="text-align:right">{{ r.maint_prog_h|floatformat:1 }}</td><td style="text-align:right">{{ r.attente_h|floatformat:1 }}</td>
+          <td style="text-align:right">{{ r.marche|floatformat:1 }}{% if r.hors_plan_h %}<br><span style="color:#A9BDB2;font-size:11px">+{{ r.hors_plan_h|floatformat:1 }} hors plan</span>{% endif %}</td>
+          <td style="text-align:right">{% if r.dispo is not None %}{{ r.dispo }} %{% else %}—{% endif %}</td>
+          <td style="text-align:right"><strong>{% if r.uoa is not None %}{{ r.uoa }} %{% else %}—{% endif %}</strong></td>
+          <td style="text-align:right">{% if r.eu is not None %}{{ r.eu }} %{% else %}—{% endif %}</td>
+          <td style="text-align:right">{{ r.n_pannes }}</td>
+          <td style="text-align:right">{% if r.mtbf is not None %}{{ r.mtbf }}{% else %}—{% endif %}</td>
+          <td style="text-align:right">{% if r.mttr is not None %}{{ r.mttr }}{% else %}—{% endif %}</td>
+          <td style="text-align:right">{% if r.tonnes %}{{ r.tonnes|floatformat:0 }}{% else %}—{% endif %}</td>
+          <td style="text-align:right">{% if r.tph is not None %}{{ r.tph }}{% else %}—{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="12" style="text-align:center;color:#A9BDB2;">Aucune donnée</td></tr>
+        <tr><td colspan="16" style="text-align:center;color:#A9BDB2;">Aucun engin</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Tonnes : {% if f.tonnes_source == "voyages" %}production par voyage (camions : tonnes transportées ; engins de chargement : tonnes chargées){% else %}saisies par engin (Données ingénierie) — saisissez la production par voyage pour éviter de compter pelle et camion deux fois{% endif %}. Les engins grisés ne sont pas planifiés sur la période.</p>
 </div>
+
+{% if can_edit %}
+<div class="content-card">
+  <h3>🗓 Engins planifiés — {{ month }}</h3>
+  <form method="post" class="ge-form">
+    {% csrf_token %}<input type="hidden" name="action" value="planned"><input type="hidden" name="plan_month" value="{{ month }}">
+    <p style="color:#7d8c9a;font-size:12px;margin-top:0">Seuls les engins planifiés entrent dans le calendrier, la disponibilité et l'UoA. {% if planned_month is None %}<strong>Aucune liste pour ce mois : toute la flotte est comptée.</strong>{% endif %}</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;margin:8px 0">
+      {% for m in machines_plan %}
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="planned" value="{{ m.id }}"{% if m.checked %} checked{% endif %} style="width:auto"> <strong>{{ m.id }}</strong> <span style="color:#7d8c9a;font-size:12px">{{ m.type }} · {{ m.model }}</span></label>
+      {% empty %}<p style="color:#7d8c9a">Aucun engin.</p>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn-primary">Enregistrer les engins planifiés de {{ month }}</button>
+  </form>
+  {% if planned_month is not None %}
+  <form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="planned_reset"><input type="hidden" name="plan_month" value="{{ month }}">
+    <button type="submit" style="background:none;border:none;color:#9fb0c0;cursor:pointer;text-decoration:underline;padding:0">Effacer la liste (compter toute la flotte)</button></form>
+  {% endif %}
+</div>
+{% endif %}
 
 <div class="content-card">
   <h3>👷 Performance des opérateurs</h3>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:-4px">Basée sur l'affectation actuelle des engins et leurs compteurs cumulés (fiche engin) — indicatif, à remplacer par une saisie de l'opérateur par poste.</p>
   <div style="overflow-x:auto;">
     <table class="ge-table">
       <thead><tr>
