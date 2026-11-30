@@ -29,13 +29,14 @@
       <h3>🏢 Entreprises &amp; abonnements</h3>
       <div style="overflow-x:auto;">
         <table class="ge-table">
-          <thead><tr><th>Identifiant</th><th>Nom</th><th>Type de mine</th><th>Sous-traitant de</th><th>Plan</th><th>Fin abonnement</th><th>RCCM</th><th>Contact</th><th>Comptes</th><th>Statut</th></tr></thead>
+          <thead><tr><th>Identifiant</th><th>Nom</th><th>Type de mine</th><th>Sous-traitant de</th><th>Sous-traitants actifs</th><th>Plan</th><th>Fin abonnement</th><th>RCCM</th><th>Contact</th><th>Comptes</th><th>Statut</th></tr></thead>
           <tbody>
             {% for t in tenants %}
             <tr>
               <td><strong>{{ t.id }}</strong></td><td>{{ t.name }}</td>
               <td>{% if t.type_mine %}{{ t.type_label }}{% else %}<span style="color:#e06c6c">⚠ Non typé</span>{% endif %}</td>
               <td>{% if t.parent %}{{ t.parent }} <span style="color:#7d8c9a;font-size:11px">(abonnement parrainé)</span>{% else %}—{% endif %}</td>
+              <td>{% if t.st_used is not None %}{{ t.st_used }} / {% if t.st_max is None %}illimité{% else %}{{ t.st_max }}{% endif %}{% else %}—{% endif %}</td>
               <td>{{ t.plan }}</td><td>{{ t.end }}</td>
               <td>{{ t.rccm }}</td><td>{{ t.email }}</td><td>{{ t.users }}</td>
               <td>{% if t.active %}<span class="badge badge-active">Active</span>{% else %}<span class="badge badge-panne">Suspendue</span>{% endif %}</td>
@@ -95,6 +96,7 @@
           </select>
           <div style="display:flex;gap:8px;">
             <div style="flex:1;"><label>Plan</label><select name="plan"><option value="">—</option><option>free</option><option>standard</option><option>premium</option></select></div>
+            <div style="flex:1;"><label>Quota sous-traitants</label><input type="text" name="max_sous_traitants" placeholder="vide = inchangé · auto = selon le plan · -1 = illimité · ou un nombre"></div>
             <div style="flex:1;"><label>Fin abonnement</label><input type="date" name="subscription_end"></div>
           </div>
           <button class="btn-primary">Mettre à jour</button>
