@@ -1251,7 +1251,14 @@ def planification_view(request):
     tid = _tenant(request)
     can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
     message = ""
-    if request.method == "POST" and can_edit:
+    from core import plan_mensuel as pm, kpi
+    pm_month = (request.GET.get("pm") or request.POST.get("pm_month") or date.today().strftime("%Y-%m"))[:7]
+    if request.method == "POST" and can_edit and request.POST.get("action") == "plan_mensuel":
+        pm.save_plan(tid, pm_month, {k: request.POST.get(k) for k, _l, _u in pm.FIELDS} | {"note": request.POST.get("note")})
+        if request.POST.get("planned_submitted"):
+            kpi.save_planned_month(tid, pm_month, request.POST.getlist("planned"))
+        message = "Plan de %s enregistré." % pm_month
+    elif request.method == "POST" and can_edit:
         try:
             body = json.loads(request.POST.get("plan_json") or "")
         except (ValueError, TypeError):
@@ -1295,6 +1302,15 @@ def planification_view(request):
         "can_edit": can_edit,
         "message": message,
         "actuals_source": actuals_source,
+        "pm_month": pm_month,
+        "pm_fields": [{"key": k, "label": l, "unit": u, "value": v if v is not None else ""}
+                      for (k, l, u), v in ((f, pm.get_plan(tid, pm_month)[f[0]]) for f in pm.FIELDS)],
+        "pm_note": pm.get_plan(tid, pm_month)["note"],
+        "pm": pm.suivi(tid, pm_month),
+        "pm_machines": [{"id": m.id, "type": m.type, "model": m.model,
+                         "checked": (kpi.load_planned(tid).get(pm_month) is None) or (m.id in kpi.load_planned(tid).get(pm_month))}
+                        for m in FleetManager(tid).machines],
+        "pm_planned_defined": kpi.load_planned(tid).get(pm_month) is not None,
     }
     return render(request, "planification.html", ctx)
 

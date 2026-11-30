@@ -42,6 +42,80 @@
 
   {% if message %}<div class="pl-card" style="border-left:4px solid var(--ge-success)"><span class="pl-ok">✓ {{ message }}</span></div>{% endif %}
 
+  <!-- ═══ Plan mensuel de la mine & suivi réel / plan ═══ -->
+  <div class="pl-card kpi">
+    <h2 class="pl-h" style="font-size:18px">📆 Plan mensuel de la mine — {{ pm.month }}</h2>
+    <form method="get" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+      <label class="pl-muted" style="font-size:13px">Mois</label>
+      <input type="month" name="pm" value="{{ pm_month }}" onchange="this.form.submit()" class="pl-targetinp" style="width:auto">
+      <span class="pl-muted" style="font-size:12px">{{ pm.jours_ecoules }} / {{ pm.jours_mois }} jours écoulés · plan « à date » = plan du mois × {{ pm.jours_ecoules }}/{{ pm.jours_mois }}</span>
+    </form>
+
+    {% if pm.plan_vide %}
+      <div class="pl-alert" style="background:rgba(245,184,0,.08);border-color:rgba(245,184,0,.35);color:var(--ge-text)">Aucun plan saisi pour {{ pm.month }} : le réel s'affiche sans comparaison.{% if can_edit %} Renseignez les objectifs ci-dessous.{% endif %}</div>
+    {% endif %}
+
+    <div class="pl-kpis">
+      {% with c=pm.a_date.minerai %}<div class="pl-card" style="margin:0"><div class="pl-lab">⛏ Minerai</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel|floatformat:0 }} t{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}plan à date {{ c.plan|floatformat:0 }} t · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.pct }} %</span>{% else %}pas d'objectif{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.sterile %}<div class="pl-card" style="margin:0"><div class="pl-lab">🪨 Stérile</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel|floatformat:0 }} t{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}plan à date {{ c.plan|floatformat:0 }} t · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.pct }} %</span>{% else %}pas d'objectif{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.ratio %}<div class="pl-card" style="margin:0"><div class="pl-lab">⚖️ Ratio de découverture</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel }}{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}plan {{ c.plan }}{% if c.reel is not None %} · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{% if c.ok %}≤ plan{% else %}au-dessus du plan{% endif %}</span>{% endif %}{% else %}pas d'objectif{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.onces %}<div class="pl-card" style="margin:0"><div class="pl-lab">🥇 Onces contenues</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel|floatformat:0 }} oz{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}plan à date {{ c.plan|floatformat:0 }} oz{% if c.pct is not None %} · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.pct }} %</span>{% endif %}{% else %}pas d'objectif{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.teneur %}<div class="pl-card" style="margin:0"><div class="pl-lab">💎 Teneur</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel }} g/t{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}plan {{ c.plan }} g/t{% if c.ecart is not None %} · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.ecart }}</span>{% endif %}{% else %}pas d'objectif{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.heures_marche %}<div class="pl-card" style="margin:0"><div class="pl-lab">⏱ Heures de marche</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel|floatformat:0 }} h{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}plan à date {{ c.plan|floatformat:0 }} h{% if c.pct is not None %} · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.pct }} %</span>{% endif %}{% else %}pas d'objectif{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.dispo %}<div class="pl-card" style="margin:0"><div class="pl-lab">🔧 Dispo mécanique</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel }} %{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}cible {{ c.plan }} %{% if c.ok is not None %} · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.ecart }} pts</span>{% endif %}{% else %}pas de cible{% endif %}</div></div>{% endwith %}
+      {% with c=pm.a_date.uoa %}<div class="pl-card" style="margin:0"><div class="pl-lab">⚙️ UoA</div><div class="pl-val">{% if c.reel is not None %}{{ c.reel }} %{% else %}—{% endif %}</div><div class="pl-sub">{% if c.plan is not None %}cible {{ c.plan }} %{% if c.ok is not None %} · <span class="{% if c.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ c.ecart }} pts</span>{% endif %}{% else %}pas de cible{% endif %}</div></div>{% endwith %}
+    </div>
+
+    {% if pm.projection %}
+    <p class="pl-muted" style="font-size:13px;margin:0 0 14px">📈 Projection fin de mois au rythme actuel : minerai <strong>{{ pm.projection.minerai|floatformat:0 }} t</strong>{% if pm.plan.minerai_t is not None %} (plan {{ pm.plan.minerai_t|floatformat:0 }} t){% endif %} · stérile <strong>{{ pm.projection.sterile|floatformat:0 }} t</strong>{% if pm.plan.sterile_t is not None %} (plan {{ pm.plan.sterile_t|floatformat:0 }} t){% endif %}.</p>
+    {% endif %}
+
+    <h3 class="pl-h" style="font-size:14px">Semaines (dimanche → samedi)</h3>
+    <div style="overflow-x:auto">
+    <table class="pl">
+      <thead><tr><th>Semaine</th><th>Statut</th><th>Minerai plan</th><th>Minerai réel</th><th>%</th><th>Stérile plan</th><th>Stérile réel</th><th>%</th><th>Ratio réel</th><th>Teneur réelle</th></tr></thead>
+      <tbody>
+      {% for w in pm.semaines %}
+        <tr>
+          <td>{{ w.du }} → {{ w.au }} <span class="pl-muted">({{ w.jours }} j)</span></td><td>{{ w.statut }}</td>
+          <td class="num">{% if w.minerai.plan is not None %}{{ w.minerai.plan|floatformat:0 }}{% else %}—{% endif %}</td>
+          <td class="num">{% if w.minerai.reel is not None %}{{ w.minerai.reel|floatformat:0 }}{% else %}—{% endif %}</td>
+          <td class="num">{% if w.minerai.pct is not None %}<span class="{% if w.minerai.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ w.minerai.pct }} %</span>{% else %}—{% endif %}</td>
+          <td class="num">{% if w.sterile.plan is not None %}{{ w.sterile.plan|floatformat:0 }}{% else %}—{% endif %}</td>
+          <td class="num">{% if w.sterile.reel is not None %}{{ w.sterile.reel|floatformat:0 }}{% else %}—{% endif %}</td>
+          <td class="num">{% if w.sterile.pct is not None %}<span class="{% if w.sterile.ok %}pl-ok{% else %}pl-bad{% endif %}">{{ w.sterile.pct }} %</span>{% else %}—{% endif %}</td>
+          <td class="num">{% if w.ratio_reel is not None %}{{ w.ratio_reel }}{% else %}—{% endif %}</td>
+          <td class="num">{% if w.teneur_reelle is not None %}{{ w.teneur_reelle }}{% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="pl-muted" style="font-size:12px;margin-top:8px">Réel : production par voyage (onglet Production) et modèle de temps (onglet Performance). Plan d'une semaine = plan du mois au prorata de ses jours dans le mois. Une semaine en cours est comparée au plan de ses jours écoulés.</p>
+
+    {% if can_edit %}
+    <form method="post" style="margin-top:16px">
+      {% csrf_token %}<input type="hidden" name="action" value="plan_mensuel"><input type="hidden" name="pm_month" value="{{ pm_month }}">
+      <h3 class="pl-h" style="font-size:14px">✏️ Objectifs de {{ pm_month }}</h3>
+      <div class="pl-grid5">
+        {% for f in pm_fields %}
+        <div class="pl-field"><label>{{ f.label }} ({{ f.unit }})</label><input type="number" step="any" min="0" name="{{ f.key }}" value="{{ f.value }}" placeholder="non fixé"></div>
+        {% endfor %}
+      </div>
+      <p class="pl-muted" style="font-size:12px">Calculés : total {% if pm.derive.total_t is not None %}{{ pm.derive.total_t|floatformat:0 }} t{% else %}—{% endif %} · ratio {% if pm.derive.ratio is not None %}{{ pm.derive.ratio }}{% else %}—{% endif %} · onces contenues {% if pm.derive.onces is not None %}{{ pm.derive.onces|floatformat:0 }} oz{% else %}—{% endif %}.</p>
+      <div class="pl-field" style="margin-top:8px"><label>Note</label><input type="text" name="note" value="{{ pm_note }}" placeholder="Phase, fosse, hypothèses du plan…"></div>
+      <input type="hidden" name="planned_submitted" value="1">
+      <h3 class="pl-h" style="font-size:14px;margin-top:14px">🚜 Engins planifiés ({{ pm_month }})</h3>
+      <p class="pl-muted" style="font-size:12px;margin-top:-6px">{% if not pm_planned_defined %}Aucune liste pour ce mois : toute la flotte est comptée. {% endif %}Même liste que dans l'onglet Performance : elle sert au calcul de la disponibilité et de l'UoA.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px 14px">
+        {% for m in pm_machines %}<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="planned" value="{{ m.id }}"{% if m.checked %} checked{% endif %} style="width:auto"> <strong>{{ m.id }}</strong> <span class="pl-muted" style="font-size:12px">{{ m.type }}</span></label>{% empty %}<span class="pl-muted">Aucun engin.</span>{% endfor %}
+      </div>
+      <div class="pl-btns"><button type="submit" class="pl-btn pl-btn-p">Enregistrer le plan de {{ pm_month }}</button></div>
+    </form>
+    {% endif %}
+  </div>
+
+  <h2 class="pl-h" style="font-size:16px;margin-top:6px">🗺 Plan long terme (tonnes totales)</h2>
   <div id="plContent"></div>
 
   <form id="plForm" method="post" style="display:none">
