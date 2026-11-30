@@ -28,6 +28,7 @@
     {% else %}
     <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⛏ Production saisie</div><div class="kpi-val">{{ mtd.total|floatformat:0 }} t</div><div class="kpi-sub">⚠ saisies par engin : pelle + camion comptés deux fois — utilisez l'onglet Production</div></div>
     {% endif %}
+    {% if mtd.usine_t is not None %}<div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🏭 Usine</div><div class="kpi-val">{{ mtd.usine_oz|floatformat:1 }} oz</div><div class="kpi-sub">coulées · {{ mtd.usine_t|floatformat:0 }} t traitées{% if mtd.usine_tete is not None %} à {{ mtd.usine_tete }} g/t{% endif %}</div></div>{% endif %}
     <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🛠 Pannes du mois</div><div class="kpi-val">{{ mtd.n_pannes }}</div><div class="kpi-sub">MTBF {% if mtd.mtbf is not None %}{{ mtd.mtbf }} h{% else %}—{% endif %} · MTTR {% if mtd.mttr is not None %}{{ mtd.mttr }} h{% else %}—{% endif %}</div></div>
   </div>
 </div>

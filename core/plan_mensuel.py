@@ -99,6 +99,16 @@ def _cmp(plan_v, real_v, higher_is_better=True):
     return {"plan": round(plan_v, 2), "reel": round(real_v, 2), "ecart": round(ecart, 2), "pct": pct, "ok": ok}
 
 
+def _traite(tid, start, end):
+    """Tonnes alimentées à l'usine sur la période (None si aucune saisie usine)."""
+    try:
+        from .usine import synthese
+        sy = synthese(tid, start, end)
+        return sy["tonnes"] if sy["nb_postes"] else None
+    except Exception:
+        return None
+
+
 def suivi(tid, month, today=None):
     """Plan du mois, réel à date et par semaine (dimanche → samedi)."""
     today = today or date.today()
@@ -133,6 +143,7 @@ def suivi(tid, month, today=None):
         "heures_marche": _cmp(pro(plan["heures_marche"]), k.get("marche")),
         "dispo": _cmp(plan["dispo_pct"], k.get("dispo")),
         "uoa": _cmp(plan["uoa_pct"], k.get("uoa")),
+        "traite": _cmp(pro(plan["traite_t"]), _traite(tid, start, real_end) if elapsed else None),
     }
     # Projection fin de mois au rythme actuel (linéaire).
     proj = {}

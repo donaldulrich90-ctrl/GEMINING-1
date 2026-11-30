@@ -128,6 +128,13 @@ def dashboard_view(request):
                 r = conn.execute("SELECT COALESCE(SUM(production_tonnes),0) t FROM manual_entries "
                                  "WHERE entry_date >= ? AND entry_date <= ?", (m_start, m_end)).fetchone()
             mtd.update({"prod_source": "saisies", "total": round(r["t"] or 0, 1)})
+        try:
+            from core.usine import synthese as _usine_syn
+            us = _usine_syn(tenant_id, m_start, m_end)
+            if us["nb_postes"] or us["nb_coulees"]:
+                mtd.update({"usine_t": us["tonnes"], "usine_oz": us["oz_coulees"], "usine_tete": us["teneur_tete"]})
+        except Exception:
+            pass
         mtd["mois"] = date.today().strftime("%m/%Y")
     except Exception:
         mtd = None
@@ -1943,12 +1950,57 @@ def production_view(request):
     return render(request, "production.html", ctx)
 
 
+# ---------------------------------------------------------------------------
+# USINE — stocks ROM, traitement, coulées, réconciliation mine → usine
+# ---------------------------------------------------------------------------
+def usine_view(request):
+    from core import usine
+    from core import plan_mensuel as pm
+    from core.kpi import month_bounds
+    tid = _tenant(request)
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    who = request.ge_user.get("user", "Système")
+    message, error = None, None
+    if request.method == "POST" and can_edit:
+        a, P = request.POST.get("action"), request.POST
+        ok, msg = True, None
+        if a == "poste":
+            ok, msg = usine.add_poste(tid, P.get("date"), P.get("poste"), P.get("stock"), P.get("tonnes"),
+                                      P.get("teneur_tete"), P.get("teneur_residus"),
+                                      P.get("heures_marche"), P.get("heures_arret"), P.get("note"), who)
+        elif a == "coulee":
+            ok, msg = usine.add_coulee(tid, P.get("date"), P.get("numero"), P.get("poids_brut_g"),
+                                       P.get("titre_pm"), P.get("note"), who)
+        elif a == "ajustement":
+            ok, msg = usine.add_ajustement(tid, P.get("date"), P.get("stock"), P.get("tonnes"),
+                                           P.get("teneur"), P.get("note"), who)
+        elif a == "delete":
+            usine.delete(tid, P.get("table"), P.get("rec_id"))
+            msg = "Saisie supprimée."
+        if ok:
+            message = msg
+        else:
+            error = msg
+    month = (request.GET.get("month") or date.today().strftime("%Y-%m"))[:7]
+    start, end = month_bounds(month)
+    syn = usine.synthese(tid, start, min(end, date.today().isoformat()) if start <= date.today().isoformat() else end)
+    plan = pm.get_plan(tid, month)
+    ctx = {
+        "message": message, "error": error, "can_edit": can_edit, "month": month,
+        "start": start, "end": end, "today": date.today().isoformat(), "s": syn,
+        "plan_traite": plan.get("traite_t"), "postes": usine.POSTES,
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+    }
+    return render(request, "usine.html", ctx)
+
+
 _VIEW_BY_SLUG = {
     "dashboard": dashboard_view,
     "planification": planification_view,
     "besoins": besoins_view,
     "cycles": cycles_view,
     "production": production_view,
+    "usine": usine_view,
     "souterrain": souterrain_view,
     "carriere": carriere_view,
     "carburant": carburant_view,

@@ -104,6 +104,14 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - Suivi : réel (voyages + modèle de temps) contre plan à date (linéaire), projection fin de mois, semaines dimanche → samedi coupées au mois (semaine en cours au prorata des jours écoulés).
   - L'ancien plan en tonnes totales reste en dessous (« Plan long terme »).
 
+- **Stocks, usine & réconciliation** (`core/usine.py`, onglet « 🏭 USINE », ciel ouvert + souterrain) :
+  - Stocks = destinations des voyages de minerai ; entrées (voyages), sorties (alimentation usine), ajustements (levé topo) ; teneur au coût moyen, une sortie part à la teneur courante.
+  - Usine par poste : tonnes, stock d'origine, teneur en tête (labo), résidus, heures de marche / arrêt → teneur en tête pondérée, récupération métallurgique, débit, dispo usine.
+  - Coulées : poids brut × titre (‰) = or fin, onces coulées.
+  - Réconciliation du mois : onces sorties des stocks selon la mine, onces alimentées selon l'usine, **facteur mine → usine** (teneur labo ÷ teneur mine sur les mêmes postes), récupération globale.
+  - Tables SQLite `usine_postes`, `coulees`, `stock_ajustements`. Tonnes traitées réelles reprises dans le plan mensuel ; bloc Usine au Dashboard.
+  - `TYPE_SPECIFIC_SLUGS` accepte désormais un tuple de types de mine.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

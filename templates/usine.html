@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Usine — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>🏭 Stocks, usine &amp; réconciliation</h1>
+  <p>Mine → stocks ROM → usine (tonnes, teneur en tête, récupération) → coulées · réconciliation mensuelle mine / usine</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <label style="color:#9fb0c0;font-size:13px">Mois</label>
+  <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+         style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <span style="color:#7d8c9a;font-size:12px">du {{ start }} au {{ end }}</span>
+</form>
+
+<div class="kpi-grid">
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🏭 Tonnes traitées</div><div class="kpi-val">{{ s.tonnes|floatformat:0 }}</div><div class="kpi-sub">t · {{ s.nb_postes }} poste(s){% if plan_traite is not None %} · plan du mois {{ plan_traite|floatformat:0 }} t{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">💎 Teneur en tête</div><div class="kpi-val">{% if s.teneur_tete is not None %}{{ s.teneur_tete }}{% else %}—{% endif %}</div><div class="kpi-sub">g/t{% if s.couverture_tete_pct is not None and s.teneur_tete is not None and s.couverture_tete_pct < 100 %} · sur {{ s.couverture_tete_pct }} % des t{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">♻️ Récupération métallurgique</div><div class="kpi-val">{% if s.recuperation_metal is not None %}{{ s.recuperation_metal }} %{% else %}—{% endif %}</div><div class="kpi-sub">(tête − résidus) ÷ tête{% if s.recuperation_metal is not None and s.couverture_rec_pct < 100 %} · sur {{ s.couverture_rec_pct }} % des t{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🥇 Or coulé</div><div class="kpi-val">{{ s.oz_coulees|floatformat:1 }} oz</div><div class="kpi-sub">{{ s.or_fin_g|floatformat:0 }} g d'or fin · {{ s.nb_coulees }} lingot(s)</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⚙️ Débit &amp; disponibilité</div><div class="kpi-val">{% if s.debit_tph is not None %}{{ s.debit_tph }} t/h{% else %}—{% endif %}</div><div class="kpi-sub">dispo usine {% if s.dispo_usine is not None %}{{ s.dispo_usine }} %{% else %}—{% endif %} · {{ s.heures_marche|floatformat:0 }} h de marche</div></div>
+</div>
+
+<div class="content-card">
+  <h3>⚖️ Réconciliation du mois — mine → usine → lingot</h3>
+  <table class="ge-table">
+    <tbody>
+      <tr><td>Onces sorties des stocks vers l'usine <strong>selon la mine</strong> (sorties × teneur mine du stock)</td><td style="text-align:right"><strong>{% if s.oz_livrees_mine is not None %}{{ s.oz_livrees_mine|floatformat:1 }} oz{% else %}—{% endif %}</strong>{% if s.oz_livrees_mine is not None and s.couverture_mine_pct < 100 %}<br><span style="color:#7d8c9a;font-size:11px">sur {{ s.couverture_mine_pct }} % des t (teneur mine connue)</span>{% endif %}</td></tr>
+      <tr><td>Onces alimentées <strong>selon l'usine</strong> (tonnes × teneur en tête labo)</td><td style="text-align:right"><strong>{% if s.oz_alimentees is not None %}{{ s.oz_alimentees|floatformat:1 }} oz{% else %}—{% endif %}</strong></td></tr>
+      <tr><td><strong>Facteur mine → usine</strong> (teneur en tête labo ÷ teneur mine, sur les mêmes postes ; 1,00 = estimation mine juste)</td><td style="text-align:right"><strong style="font-size:18px;{% if s.facteur_mine_usine is not None %}{% if s.facteur_mine_usine < 0.95 or s.facteur_mine_usine > 1.05 %}color:#e06c6c{% else %}color:#5cc28a{% endif %}{% endif %}">{% if s.facteur_mine_usine is not None %}{{ s.facteur_mine_usine }}{% else %}—{% endif %}</strong>{% if s.facteur_mine_usine is not None and s.couverture_facteur_pct < 100 %}<br><span style="color:#7d8c9a;font-size:11px">sur {{ s.couverture_facteur_pct }} % des t (teneurs mine et labo connues)</span>{% endif %}</td></tr>
+      <tr><td>Onces coulées (lingots)</td><td style="text-align:right"><strong>{{ s.oz_coulees|floatformat:1 }} oz</strong></td></tr>
+      <tr><td><strong>Récupération globale</strong> (coulé ÷ alimenté)</td><td style="text-align:right"><strong{% if s.recuperation_globale is not None and s.recuperation_globale > 100 %} style="color:#e06c6c"{% endif %}>{% if s.recuperation_globale is not None %}{{ s.recuperation_globale }} %{% else %}—{% endif %}</strong>{% if s.recuperation_globale is not None and s.recuperation_globale > 100 %}<br><span style="color:#e06c6c;font-size:11px">> 100 % : or du mois précédent coulé ce mois, ou teneurs en tête sous-estimées</span>{% endif %}</td></tr>
+    </tbody>
+  </table>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Facteur hors de 0,95 – 1,05 (en rouge) : écart entre l'estimation de la mine (teneurs de contrôle, tonnage par voyage) et la mesure de l'usine, à investiguer. La récupération globale dépend de l'or immobilisé dans le circuit (charbon, cuves) : lisez-la sur plusieurs mois.</p>
+</div>
+
+<div class="content-card">
+  <h3>📦 Stocks de minerai (ROM, basse teneur…)</h3>
+  {% if s.stocks %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Stock</th><th style="text-align:right">Ouverture (t)</th><th style="text-align:right">Entrées mine (t)</th><th style="text-align:right">Sorties usine (t)</th><th style="text-align:right">Ajustements (t)</th><th style="text-align:right">Clôture (t)</th><th style="text-align:right">Teneur (g/t)</th><th style="text-align:right">Or en stock (oz)</th></tr></thead>
+    <tbody>
+    {% for r in s.stocks %}
+      <tr{% if r.negatif %} style="background:rgba(224,108,108,.12)"{% endif %}><td><strong>{{ r.stock }}</strong></td><td style="text-align:right">{{ r.ouverture|floatformat:0 }}</td><td style="text-align:right">{{ r.entrees|floatformat:0 }}</td><td style="text-align:right">{{ r.sorties|floatformat:0 }}</td><td style="text-align:right">{{ r.ajustements|floatformat:0 }}</td>
+        <td style="text-align:right"><strong>{{ r.cloture|floatformat:0 }}</strong>{% if r.negatif %} <span style="color:#e06c6c">⚠ négatif</span>{% endif %}</td>
+        <td style="text-align:right">{% if r.teneur is not None %}{{ r.teneur }}{% else %}—{% endif %}</td><td style="text-align:right">{% if r.oz_stock is not None %}{{ r.oz_stock|floatformat:0 }}{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Entrées = voyages de minerai vers ce stock (onglet Production). Sorties = tonnes alimentées à l'usine depuis ce stock. Un stock négatif signale une sortie sans entrée correspondante ou un tonnage mine sous-estimé : faites un levé topo et un ajustement.</p>
+  {% else %}<p style="color:#7d8c9a">Aucun mouvement. Les stocks apparaissent dès qu'un voyage de minerai a une destination.</p>{% endif %}
+</div>
+
+{% if can_edit %}
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>🏭 Poste usine</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="poste">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Poste</label><select name="poste">{% for p in postes %}<option>{{ p }}</option>{% endfor %}</select>
+      <label>Stock d'origine</label>
+      <input type="text" name="stock" list="dl-stocks" placeholder="Ex : ROM PAD">
+      <datalist id="dl-stocks">{% for n in s.stock_names %}<option value="{{ n }}">{% endfor %}</datalist>
+      <label>Tonnes alimentées *</label><input type="number" step="any" min="0" name="tonnes" required>
+      <label>Teneur en tête (g/t, labo)</label><input type="number" step="any" min="0" name="teneur_tete" placeholder="Facultatif">
+      <label>Teneur des résidus (g/t)</label><input type="number" step="any" min="0" name="teneur_residus" placeholder="Facultatif">
+      <label>Heures de marche</label><input type="number" step="any" min="0" name="heures_marche">
+      <label>Heures d'arrêt</label><input type="number" step="any" min="0" name="heures_arret">
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer le poste</button>
+    </form>
+  </div>
+  <div class="content-card">
+    <h3>🥇 Coulée (lingot)</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="coulee">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>N° de lingot</label><input type="text" name="numero" placeholder="Ex : L-2026-045">
+      <label>Poids brut (g) *</label><input type="number" step="any" min="0" name="poids_brut_g" required>
+      <label>Titre (‰ d'or) *</label><input type="number" step="any" min="0" max="1000" name="titre_pm" placeholder="Ex : 880" required>
+      <label>Note</label><input type="text" name="note">
+      <button type="submit" class="btn-primary">Enregistrer la coulée</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Or fin = poids brut × titre ÷ 1000 ; 1 once = 31,1035 g.</p>
+    </form>
+  </div>
+  <div class="content-card">
+    <h3>📐 Ajustement de stock (levé topo)</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="ajustement">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Stock *</label><input type="text" name="stock" list="dl-stocks" required>
+      <label>Tonnes (+ ou −) *</label><input type="number" step="any" name="tonnes" required>
+      <label>Teneur (g/t) — si ajout</label><input type="number" step="any" min="0" name="teneur">
+      <label>Note</label><input type="text" name="note" placeholder="Levé du …, géomètre …">
+      <button type="submit" class="btn-primary">Enregistrer l'ajustement</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>📋 Postes usine ({{ s.postes|length }})</h3>
+  {% if s.postes %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th>Poste</th><th>Stock</th><th style="text-align:right">Tonnes</th><th style="text-align:right">Tête (g/t)</th><th style="text-align:right">Résidus (g/t)</th><th style="text-align:right">Marche (h)</th><th style="text-align:right">Arrêt (h)</th><th>Par</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in s.postes %}
+      <tr><td>{{ p.date }}</td><td>{{ p.poste }}</td><td>{{ p.stock|default:"—" }}</td><td style="text-align:right">{{ p.tonnes|floatformat:1 }}</td>
+        <td style="text-align:right">{% if p.teneur_tete is not None %}{{ p.teneur_tete }}{% else %}—{% endif %}</td><td style="text-align:right">{% if p.teneur_residus is not None %}{{ p.teneur_residus }}{% else %}—{% endif %}</td>
+        <td style="text-align:right">{% if p.heures_marche is not None %}{{ p.heures_marche }}{% else %}—{% endif %}</td><td style="text-align:right">{% if p.heures_arret is not None %}{{ p.heures_arret }}{% else %}—{% endif %}</td><td>{{ p.saisi_par }}</td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="table" value="usine_postes"><input type="hidden" name="rec_id" value="{{ p.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p style="color:#7d8c9a">Aucun poste usine ce mois.</p>{% endif %}
+</div>
+
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>🥇 Coulées ({{ s.coulees|length }})</h3>
+    {% if s.coulees %}
+    <table class="ge-table">
+      <thead><tr><th>Date</th><th>Lingot</th><th style="text-align:right">Brut (g)</th><th style="text-align:right">Titre (‰)</th><th style="text-align:right">Or fin (g)</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>{% for c in s.coulees %}<tr><td>{{ c.date }}</td><td>{{ c.numero|default:"—" }}</td><td style="text-align:right">{{ c.poids_brut_g|floatformat:1 }}</td><td style="text-align:right">{{ c.titre_pm }}</td><td style="text-align:right"><strong>{{ c.or_fin_g|floatformat:1 }}</strong></td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="table" value="coulees"><input type="hidden" name="rec_id" value="{{ c.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">Aucune coulée ce mois.</p>{% endif %}
+  </div>
+  <div class="content-card">
+    <h3>📐 Ajustements de stock ({{ s.ajustements|length }})</h3>
+    {% if s.ajustements %}
+    <table class="ge-table">
+      <thead><tr><th>Date</th><th>Stock</th><th style="text-align:right">Tonnes</th><th>Note</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+      <tbody>{% for a in s.ajustements %}<tr><td>{{ a.date }}</td><td>{{ a.stock }}</td><td style="text-align:right">{{ a.tonnes|floatformat:1 }}</td><td>{{ a.note }}</td>
+        {% if can_edit %}<td><form method="post" onsubmit="return confirm('Supprimer ?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="table" value="stock_ajustements"><input type="hidden" name="rec_id" value="{{ a.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">Aucun ajustement ce mois.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}
