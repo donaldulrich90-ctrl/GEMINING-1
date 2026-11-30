@@ -71,7 +71,7 @@
       {% if detail.attachement.lignes %}
       <table class="ge-table">
         <thead><tr><th>Prestation</th><th style="text-align:right">Quantité</th><th style="text-align:right">Prix</th><th style="text-align:right">Montant (FCFA)</th></tr></thead>
-        <tbody>{% for l in detail.attachement.lignes %}<tr><td>{{ l.libelle }}<br><span style="color:#7d8c9a;font-size:11px">{{ l.base_label }}</span></td><td style="text-align:right">{% if l.quantite is not None %}{{ l.quantite|floatformat:1 }}{% else %}non mesurée{% endif %}</td><td style="text-align:right">{{ l.prix|floatformat:0 }}</td><td style="text-align:right"><strong>{% if l.montant is not None %}{{ l.montant|floatformat:0 }}{% else %}—{% endif %}</strong></td></tr>{% endfor %}
+        <tbody>{% for l in detail.attachement.lignes %}<tr><td>{{ l.libelle }}<br><span style="color:#7d8c9a;font-size:11px">{{ l.base_label }}</span></td><td style="text-align:right">{% if l.auto %}—{% elif l.quantite is not None %}{{ l.quantite|floatformat:1 }}{% else %}non mesurée{% endif %}</td><td style="text-align:right">{% if l.prix is not None %}{{ l.prix|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right"><strong>{% if l.montant is not None %}{{ l.montant|floatformat:0 }}{% else %}—{% endif %}</strong></td></tr>{% endfor %}
           <tr style="border-top:2px solid #2a3a4a"><td colspan="3"><strong>Total</strong></td><td style="text-align:right"><strong>{{ detail.attachement.ca|floatformat:0 }}</strong></td></tr></tbody>
       </table>
       <p style="color:#7d8c9a;font-size:12px">Les tarifs sont ceux saisis par le sous-traitant : vérifiez qu'ils correspondent au contrat.</p>

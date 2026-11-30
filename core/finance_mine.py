@@ -188,9 +188,28 @@ def synthese(tid, month, today=None):
     for c in couts:
         par_cat[c["categorie"]] = par_cat.get(c["categorie"], 0) + (c["montant"] or 0)
     carburant_source = "saisi"
-    if not any(c["categorie"] == "carburant" for c in couts) and fuel_n:
-        par_cat["carburant"] = fuel_auto
-        carburant_source = "ravitaillements"
+    carb = None
+    try:
+        from .carburant_gestion import synthese as carb_syn
+        carb = carb_syn(tid, month[:7], today=today)
+        if not (carb["entrees"] or carb["sorties"]):
+            carb = None
+    except Exception:
+        carb = None
+    if not any(c["categorie"] == "carburant" for c in couts):
+        if carb is not None:
+            if carb["mode"] == "cuve_mine":
+                par_cat["carburant"] = carb["cout_propres"] or 0
+                carburant_source = "gestion_cuves"
+            elif carb["mode"] == "achat_propre":
+                par_cat["carburant"] = carb["montant_entrees"] or 0
+                carburant_source = "achats"
+            else:
+                par_cat["carburant"] = 0
+                carburant_source = "fourni_mine"
+        elif fuel_n:
+            par_cat["carburant"] = fuel_auto
+            carburant_source = "ravitaillements"
     cash = sum(v for k, v in par_cat.items() if CAT[k]["type"] == "cash")
     aisc_add = sum(v for k, v in par_cat.items() if CAT[k]["type"] == "aisc")
     total = cash + aisc_add
@@ -236,6 +255,15 @@ def synthese(tid, month, today=None):
             mt = q * t["prix"] if q is not None else None
             ca += mt or 0
             lignes.append({**t, "base_label": BASES[t["base"]], "quantite": q, "montant": round(mt) if mt is not None else None})
+        try:
+            from .carburant_gestion import ajustement_attachement
+            adj = ajustement_attachement(tid, month[:7], ca)
+        except Exception:
+            adj = None
+        if adj:
+            lignes.append({"id": "", "libelle": adj[0], "base": "carburant", "base_label": "Carburant", "client": "",
+                           "prix": None, "quantite": None, "montant": adj[1], "auto": True})
+            ca += adj[1]
         res.update({
             "lignes_facture": lignes, "ca": round(ca),
             "marge": round(ca - total), "marge_pct": round((ca - total) / ca * 100, 1) if ca else None,

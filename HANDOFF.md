@@ -130,6 +130,12 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - **Forfaits paramétrables** (console Gestionnaire › « Forfaits & nombre de sous-traitants », réglage plateforme `settings.platform.forfaits` dans app_database.json) : ajouter / renommer / supprimer un forfait et fixer son quota ; un renommage est reporté sur les entreprises ; forfait inconnu ⇒ quota le plus restrictif. Les listes « Plan » de la console suivent ces forfaits.
   - **Quota de sous-traitants actifs** (`reseau.QUOTA_PAR_PLAN`) : free 1, standard 3, premium illimité ; ajustable par entreprise dans la console (champ `max_sous_traitants` : nombre, -1 = illimité, auto = selon le plan). Création et réactivation refusées au-delà ; un sous-traitant suspendu libère sa place.
 
+- **Gestion du carburant** (`core/carburant_gestion.py`, onglet « ⛽ CARBURANT » réécrit ; les anciens pleins `fuel_logs` restent en base) — 3 modes (`carburant_config.json`) :
+  - **cuve_mine** (grande mine, pétroliers) : livraisons avec BL, volume à 15 °C (V × [1 − β(T − 15)], β paramétrable), écart BL / mesuré, cuves et jaugeages, réconciliation (ouverture + entrées − sorties vs jauge de clôture, jaugeage en début de journée), coût des sorties au CMUP, carburant distribué aux sous-traitants.
+  - **fourni_par_mine** (sous-traitant) : allocation = norme (L/h ou L/t) × activité ; surconsommation = reçu − allocation ; retenue = surconsommation × prix de refacturation, ligne négative automatique dans l'attachement.
+  - **achat_propre** (sous-traitant) : prix moyen payé ; ajustement d'indexation = attachement × part carburant × (prix − prix de base) ÷ prix de base, ligne automatique dans l'attachement.
+  - Commun : L/h et L/t par engin vs référence L/h. Rentabilité reprend le coût carburant selon le mode (CMUP, achats, ou 0 si fourni par la mine).
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)
