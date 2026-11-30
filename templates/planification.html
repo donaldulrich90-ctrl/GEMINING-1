@@ -52,6 +52,7 @@
 
 <script id="plPlanData" type="application/json">{{ plan_json }}</script>
 <script id="plActualData" type="application/json">{{ actuals_json }}</script>
+<script>var REAL_NOTE = {% if actuals_source == "voyages" %}"Le réel provient de la production par voyage (onglet Production) : tonnes minerai + stérile, comptées une seule fois sur les camions."{% elif actuals_source == "saisies_engins" %}"⚠ Le réel provient des saisies par engin (Données ingénierie) : si la pelle et le camion saisissent tous deux leur tonnage, il est compté deux fois. Saisissez la production par voyage (onglet Production) pour un réel fiable."{% else %}"Aucune production saisie pour l'instant."{% endif %};</script>
 <script>
 (function(){
   var CAN_EDIT = {{ can_edit|yesno:"true,false" }};
@@ -195,7 +196,7 @@
       html+='<td class="num">'+num(r.cumPlan)+'</td><td class="num">'+num(r.cumAct)+'</td><td>'+statut+'</td>';
       html+='</tr>';
     });
-    html+='</tbody></table></div><p class="pl-muted" style="font-size:12px;margin-top:10px">Le réel provient des saisies de production journalières (tonnes).</p></div>';
+    html+='</tbody></table></div><p class="pl-muted" style="font-size:12px;margin-top:10px">'+REAL_NOTE+'</p></div>';
 
     host.innerHTML=html;
 

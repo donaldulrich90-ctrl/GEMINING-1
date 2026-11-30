@@ -82,6 +82,15 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 - **Postes miniers complets** : `Employe.POSTES_SUGGERES` élargi (direction, géologie, topo, opérations, forage/minage, traitement, labo, maintenance, HSE, logistique, sécurité, support).
 - **Biométrie — base posée** (Portail) : `Employe.empreinte_template` (gabarit), `empreinte_doigt`, `empreinte_enrolee` ; actions POST `empreinte_save` / `empreinte_reset` ; colonne « Empreinte » dans Personnel. Migration `0006`. **La capture n'est pas encore branchée** (voir §6).
 
+- **Production par voyage** (onglet « 🚚 PRODUCTION », ciel ouvert, `core/production.py`, `templates/production.html`) :
+  - Enregistrement de base = voyage / lot de voyages d'un camion sur un poste : provenance, matériau (classe **minerai / stérile**), destination, camion, engin de chargement, teneur (g/t).
+  - **Tonnes comptées une seule fois, sur les camions** (l'engin de chargement est renseigné, jamais additionné).
+  - Tonnage : pesée > voyages × **facteur de charge** (t/voyage par camion et matériau) > voyages × capacité nominale (signalé).
+  - BCM = t ÷ densité du matériau, **uniquement si la densité est configurée**. Teneur moyenne pondérée et onces contenues sur le minerai à teneur connue. Ratio de découverture = stérile ÷ minerai.
+  - Table SQLite `voyages` (créée à la volée) + `production_config.json` (matériaux, densités, facteurs, listes provenances/destinations).
+  - Option : compter chaque chargement validé (onglet Validation) comme un voyage (désactivée par défaut, pour éviter le double comptage).
+  - **Planification** : le réel vient désormais des voyages (sinon des saisies par engin, avec avertissement de double comptage). Corrige aussi un bug : `get_connection` était appelé sans `with`, le réel était toujours vide.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

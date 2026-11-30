@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Production — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>🚚 Production par voyage</h1>
+  <p>Provenance → matériau (minerai / stérile) → destination · tonnes comptées une seule fois, sur les camions · ratio de découverture · teneur &amp; onces contenues</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <label style="color:#9fb0c0;font-size:13px">Mois</label>
+  <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+         style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <span style="color:#7d8c9a;font-size:13px">ou du</span>
+  <input type="date" name="start" value="{{ start }}" style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <span style="color:#7d8c9a;font-size:13px">au</span>
+  <input type="date" name="end" value="{{ end }}" style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <button type="submit" class="btn-primary" style="width:auto;padding:8px 14px">Afficher</button>
+</form>
+<p style="color:#7d8c9a;font-size:12px;margin:-6px 0 14px">Période affichée : du {{ start }} au {{ end }} · {{ sums.nb_saisies }} saisie(s)</p>
+
+<div class="kpi-grid">
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⛏ Minerai</div><div class="kpi-val">{{ sums.minerai|floatformat:0 }}</div><div class="kpi-sub">tonnes</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🪨 Stérile</div><div class="kpi-val">{{ sums.sterile|floatformat:0 }}</div><div class="kpi-sub">tonnes</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">📦 Total déplacé</div><div class="kpi-val">{{ sums.total|floatformat:0 }}</div><div class="kpi-sub">t · {{ sums.voyages|floatformat:0 }} voyages{% if sums.bcm is not None %} · {{ sums.bcm|floatformat:0 }} BCM{% if sums.couverture_bcm_pct < 100 %} ({{ sums.couverture_bcm_pct }} % des t){% endif %}{% else %} · BCM : densités non renseignées{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⚖️ Ratio de découverture</div><div class="kpi-val">{% if sums.ratio is not None %}{{ sums.ratio }}{% else %}—{% endif %}</div><div class="kpi-sub">t stérile / t minerai</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">💎 Teneur moyenne</div><div class="kpi-val">{% if sums.teneur is not None %}{{ sums.teneur }}{% else %}—{% endif %}</div><div class="kpi-sub">g/t{% if sums.couverture_teneur_pct is not None and sums.teneur is not None %} · sur {{ sums.couverture_teneur_pct }} % du minerai{% else %} · aucune teneur saisie{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🥇 Or contenu</div><div class="kpi-val">{% if sums.onces is not None %}{{ sums.onces|floatformat:0 }}{% else %}—{% endif %}</div><div class="kpi-sub">onces (minerai à teneur connue)</div></div>
+</div>
+
+{% if sums.part_capacite_pct %}
+<div class="content-card" style="border-color:rgba(245,184,0,.5)">
+  ⚠️ <strong>{{ sums.part_capacite_pct }} % du tonnage</strong> est calculé avec la <strong>capacité nominale</strong> des camions (aucune pesée ni facteur de charge). Renseignez les facteurs de charge mesurés ci-dessous pour un tonnage fiable.
+</div>
+{% endif %}
+
+{% if can_edit %}
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>🚚 Saisir des voyages</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="voyage">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Poste</label><select name="poste">{% for p in postes %}<option>{{ p }}</option>{% endfor %}</select>
+      <label>Camion *</label>
+      <select name="camion_id" required>{% for t in trucks %}<option value="{{ t.id }}">{{ t.id }} — {{ t.model }}{% if t.capacity %} ({{ t.capacity }} t){% endif %}</option>{% empty %}<option value="">Aucun engin — ajoutez-en dans Maintenance</option>{% endfor %}</select>
+      <label>Engin de chargement</label>
+      <select name="chargeur_id"><option value="">—</option>{% for l in loaders %}<option value="{{ l.id }}">{{ l.id }} — {{ l.model }}</option>{% endfor %}</select>
+      <label>Provenance (fosse / bloc / front)</label>
+      <input type="text" name="provenance" list="dl-provenances" placeholder="Ex : Fosse Nord — bloc 245-12">
+      <datalist id="dl-provenances">{% for p in provenances %}<option value="{{ p }}">{% endfor %}</datalist>
+      <label>Matériau *</label>
+      <select name="materiau" required>{% for m in materiaux %}<option value="{{ m.code }}">{{ m.label }} ({% if m.classe == "minerai" %}minerai{% else %}stérile{% endif %})</option>{% endfor %}</select>
+      <label>Destination</label>
+      <input type="text" name="destination" list="dl-destinations" placeholder="Ex : ROM PAD, verse Est, stock basse teneur">
+      <datalist id="dl-destinations">{% for d in destinations %}<option value="{{ d }}">{% endfor %}</datalist>
+      <label>Nombre de voyages *</label><input type="number" step="1" min="1" name="nb_voyages" value="1" required>
+      <label>Tonnage pesé (t) — si pont bascule</label><input type="number" step="any" min="0" name="pesee" placeholder="Laisser vide : facteur de charge">
+      <label>Teneur (g/t) — minerai seulement</label><input type="number" step="any" min="0" name="teneur" placeholder="Facultatif">
+      <label>Note</label><input type="text" name="note" placeholder="Remarque">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Tonnage = pesée si saisie, sinon voyages × facteur de charge du camion pour ce matériau, sinon voyages × capacité nominale (signalé).</p>
+    </form>
+  </div>
+
+  <div class="content-card">
+    <h3>⚙️ Matériaux, classe &amp; densité</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="config_materiaux">
+      <div style="overflow-x:auto">
+      <table class="ge-table">
+        <thead><tr><th>Matériau</th><th>Classe</th><th style="text-align:right">Densité en place (t/m³)</th><th>Retirer</th></tr></thead>
+        <tbody>
+        {% for m in materiaux %}
+          <tr>
+            <td><input type="text" name="label_{{ forloop.counter0 }}" value="{{ m.label }}"></td>
+            <td><select name="classe_{{ forloop.counter0 }}">{% for c, cl in classes %}<option value="{{ c }}"{% if m.classe == c %} selected{% endif %}>{{ cl }}</option>{% endfor %}</select></td>
+            <td><input type="number" step="any" min="0" name="densite_{{ forloop.counter0 }}" value="{% if m.densite %}{{ m.densite }}{% endif %}" placeholder="non renseignée"></td>
+            <td style="text-align:center"><input type="checkbox" name="del_{{ forloop.counter0 }}" value="1"></td>
+          </tr>
+        {% endfor %}
+          <tr>
+            <td><input type="text" name="new_label" placeholder="Nouveau matériau"></td>
+            <td><select name="new_classe">{% for c, cl in classes %}<option value="{{ c }}">{{ cl }}</option>{% endfor %}</select></td>
+            <td><input type="number" step="any" min="0" name="new_densite" placeholder="t/m³"></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="voyages_depuis_validation" value="1"{% if voyages_depuis_validation %} checked{% endif %} style="width:auto"> Compter chaque chargement validé (onglet Validation) comme un voyage</label>
+      <p style="color:#7d8c9a;font-size:12px">N'activez cette option que si les voyages ne sont pas aussi saisis ici par poste, sinon ils seraient comptés deux fois.</p>
+      <button type="submit" class="btn-primary">Enregistrer</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">La densité sert à convertir les tonnes en BCM (m³ en place). Sans densité, aucun BCM n'est calculé.</p>
+    </form>
+  </div>
+</div>
+
+<div class="content-card">
+  <h3>⚖️ Facteurs de charge mesurés (t par voyage)</h3>
+  <form method="post" class="ge-form">
+    {% csrf_token %}<input type="hidden" name="action" value="config_facteurs">
+    {% if facteurs_rows %}
+    <div style="overflow-x:auto">
+    <table class="ge-table">
+      <thead><tr><th>Camion</th><th style="text-align:right">Capacité nominale</th>{% for m in materiaux %}<th style="text-align:right">{{ m.label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for r in facteurs_rows %}
+        <tr><td><strong>{{ r.id }}</strong> <span style="color:#7d8c9a">{{ r.model }}</span></td>
+          <td style="text-align:right">{% if r.capacity %}{{ r.capacity }} t{% else %}—{% endif %}</td>
+          {% for c in r.cells %}<td><input type="number" step="any" min="0" name="{{ c.name }}" value="{{ c.value }}" placeholder="—" style="max-width:110px"></td>{% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:10px">Enregistrer les facteurs</button>
+    <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Facteur de charge = tonnage moyen réellement transporté par voyage (pesées de contrôle). Il change d'un matériau à l'autre.</p>
+    {% else %}<p style="color:#7d8c9a">Aucun camion. Ajoutez vos engins dans Maintenance (type « Dumper » ou « Camion »).</p>{% endif %}
+  </form>
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>📅 Production par jour</h3>
+  {% if sums.par_jour %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th style="text-align:right">Voyages</th><th style="text-align:right">Minerai (t)</th><th style="text-align:right">Stérile (t)</th><th style="text-align:right">Total (t)</th></tr></thead>
+    <tbody>
+    {% for r in sums.par_jour %}
+      <tr><td>{{ r.cle }}</td><td style="text-align:right">{{ r.voyages|floatformat:0 }}</td><td style="text-align:right">{{ r.minerai|floatformat:0 }}</td><td style="text-align:right">{{ r.sterile|floatformat:0 }}</td><td style="text-align:right"><strong>{{ r.tonnes|floatformat:0 }}</strong></td></tr>
+    {% endfor %}
+      <tr style="border-top:2px solid #2a3a4a"><td><strong>Total</strong></td><td style="text-align:right"><strong>{{ sums.voyages|floatformat:0 }}</strong></td><td style="text-align:right"><strong>{{ sums.minerai|floatformat:0 }}</strong></td><td style="text-align:right"><strong>{{ sums.sterile|floatformat:0 }}</strong></td><td style="text-align:right"><strong>{{ sums.total|floatformat:0 }}</strong></td></tr>
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p style="color:#7d8c9a">Aucun voyage sur la période.</p>{% endif %}
+</div>
+
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>🚛 Par camion</h3>
+    {% if sums.par_camion %}
+    <table class="ge-table">
+      <thead><tr><th>Camion</th><th style="text-align:right">Voyages</th><th style="text-align:right">Tonnes</th><th style="text-align:right">t / voyage</th></tr></thead>
+      <tbody>{% for r in sums.par_camion %}<tr><td><strong>{{ r.cle }}</strong></td><td style="text-align:right">{{ r.voyages|floatformat:0 }}</td><td style="text-align:right">{{ r.tonnes|floatformat:0 }}</td><td style="text-align:right">{% if r.t_par_voyage is not None %}{{ r.t_par_voyage }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">—</p>{% endif %}
+  </div>
+  <div class="content-card">
+    <h3>🧱 Par matériau</h3>
+    {% if sums.par_materiau %}
+    <table class="ge-table">
+      <thead><tr><th>Matériau</th><th style="text-align:right">Voyages</th><th style="text-align:right">Tonnes</th></tr></thead>
+      <tbody>{% for r in sums.par_materiau %}<tr><td>{{ r.cle }}</td><td style="text-align:right">{{ r.voyages|floatformat:0 }}</td><td style="text-align:right">{{ r.tonnes|floatformat:0 }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">—</p>{% endif %}
+  </div>
+  <div class="content-card">
+    <h3>📍 Par provenance</h3>
+    {% if sums.par_provenance %}
+    <table class="ge-table">
+      <thead><tr><th>Provenance</th><th style="text-align:right">Minerai (t)</th><th style="text-align:right">Stérile (t)</th></tr></thead>
+      <tbody>{% for r in sums.par_provenance %}<tr><td>{{ r.cle }}</td><td style="text-align:right">{{ r.minerai|floatformat:0 }}</td><td style="text-align:right">{{ r.sterile|floatformat:0 }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">—</p>{% endif %}
+  </div>
+  <div class="content-card">
+    <h3>🎯 Par destination</h3>
+    {% if sums.par_destination %}
+    <table class="ge-table">
+      <thead><tr><th>Destination</th><th style="text-align:right">Minerai (t)</th><th style="text-align:right">Stérile (t)</th></tr></thead>
+      <tbody>{% for r in sums.par_destination %}<tr><td>{{ r.cle }}</td><td style="text-align:right">{{ r.minerai|floatformat:0 }}</td><td style="text-align:right">{{ r.sterile|floatformat:0 }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p style="color:#7d8c9a">—</p>{% endif %}
+  </div>
+</div>
+
+<div class="content-card">
+  <h3>📋 Saisies de la période ({{ voyages|length }})</h3>
+  {% if voyages %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th>Poste</th><th>Camion</th><th>Chargement</th><th>Provenance</th><th>Matériau</th><th>Destination</th><th style="text-align:right">Voyages</th><th style="text-align:right">Tonnes</th><th>Base</th><th style="text-align:right">Teneur</th><th>Par</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for v in voyages %}
+      <tr><td>{{ v.date }}</td><td>{{ v.poste }}</td><td><strong>{{ v.camion_id }}</strong></td><td>{{ v.chargeur_id|default:"—" }}</td><td>{{ v.provenance|default:"—" }}</td><td>{{ v.materiau_label }}</td><td>{{ v.destination|default:"—" }}</td>
+        <td style="text-align:right">{{ v.nb_voyages|floatformat:0 }}</td><td style="text-align:right">{{ v.tonnes|floatformat:1 }}</td>
+        <td{% if v.base_tonnage == "capacite" %} style="color:#f5b800"{% endif %}>{{ v.base_label }}</td>
+        <td style="text-align:right">{% if v.teneur is not None %}{{ v.teneur }}{% else %}—{% endif %}</td><td>{{ v.saisi_par }}</td>
+        {% if can_edit %}<td style="text-align:right"><form method="post" style="display:inline" onsubmit="return confirm('Supprimer cette saisie ?')">{% csrf_token %}<input type="hidden" name="action" value="del_voyage"><input type="hidden" name="rec_id" value="{{ v.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer">🗑</button></form></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p style="color:#7d8c9a">Aucune saisie sur la période.</p>{% endif %}
+</div>
+{% endblock %}
