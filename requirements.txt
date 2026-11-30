@@ -3,6 +3,8 @@ gunicorn>=22.0
 whitenoise>=6.6
 requests>=2.31
 PyJWT>=2.8   # connexion unique (SSO) avec le portail
+boto3>=1.34   # envoi des sauvegardes vers un stockage externe compatible S3
+cryptography>=42   # chiffrement des sauvegardes avant envoi
 # La couche données réutilise le SQLite et le JSON de l'ancienne app :
 # aucune dépendance lourde (pandas/plotly/streamlit) n'est requise côté serveur.
 # Les graphiques du dashboard sont rendus côté navigateur via Plotly.js (CDN).

@@ -64,7 +64,12 @@ for url in ("/console/",):
 r = c.post("/console/", {"action": "sauvegarder"})
 assert r.status_code == 200
 from core import sauvegarde  # noqa: E402
-b = sauvegarde.list_backups()
+import time  # noqa: E402
+for _ in range(60):          # la sauvegarde tourne en arrière-plan
+    b = sauvegarde.list_backups()
+    if b:
+        break
+    time.sleep(0.5)
 assert b, "aucune sauvegarde créée"
 r = c.get("/console/sauvegarde/%s" % b[0]["name"])
 assert r.status_code == 200

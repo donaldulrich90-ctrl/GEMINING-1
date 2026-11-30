@@ -1253,7 +1253,9 @@ def console_view(request):
                                 storage.update_tenant(_t, {"plan": new_name})
         elif action == "sauvegarder":
             from core import sauvegarde as _sv
-            ok, message = _sv.run_backup()
+            _sv.lancer_en_arriere_plan()
+            message = ("Sauvegarde lancée en arrière-plan (avec envoi hors serveur si configuré). "
+                       "Rechargez la page dans une minute pour voir le résultat.")
         elif action == "toggle_active":
             reg = storage.get_tenants_registry()
             t = storage.safe_tenant_id(request.POST.get("tid"))
@@ -1334,6 +1336,8 @@ def console_view(request):
            "forfaits_st": _reseau.forfaits("sous_traitant"),
            "sauvegardes": __import__("core.sauvegarde", fromlist=["x"]).list_backups(),
            "sauvegarde_info": __import__("core.sauvegarde", fromlist=["x"]).last_info(),
+           "externe_ok": __import__("core.sauvegarde_externe", fromlist=["x"]).etat_config()[0],
+           "externe_manque": __import__("core.sauvegarde_externe", fromlist=["x"]).etat_config()[1],
            "today": date.today().isoformat(), "year_end": date.today().replace(month=12, day=31).isoformat()}
     return render(request, "console.html", ctx)
 
