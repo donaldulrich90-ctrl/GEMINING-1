@@ -112,6 +112,12 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - Tables SQLite `usine_postes`, `coulees`, `stock_ajustements`. Tonnes traitées réelles reprises dans le plan mensuel ; bloc Usine au Dashboard.
   - `TYPE_SPECIFIC_SLUGS` accepte désormais un tuple de types de mine.
 
+- **Rentabilité** (`core/finance_mine.py`, onglet « 💹 RENTABILITÉ », permission finance) — un mode par entreprise (`finance_mine.json`) :
+  - **Propriétaire** : ventes d'or réelles (oz × prix réalisé × taux), coût cash / once, **AISC / once** (cash + G&A + redevances + investissement de maintien), marge.
+  - **Sous-traitant** : attachement = Σ tarif × quantité réelle (t minerai / stérile / totales, BCM si densités, heures H-mètre, forfait) ; marge, prix vs coût par tonne.
+  - Coûts saisis par mois et catégorie (FCFA, tables `couts_mine`, `ventes_or`) ; carburant repris des ravitaillements si non saisi. Coûts unitaires : par t déplacée, t minerai, BCM, t traitée.
+  - Finance (ancien onglet) : `collect_fuel_expenses` ne compte plus deux fois le gasoil (ravitaillements + consommation par poste) ; bandeau signalant que les revenus de contrat y sont des estimations.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

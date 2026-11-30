@@ -218,6 +218,7 @@ def collect_fuel_expenses(tenant_id, start_date, end_date):
             return None
 
     total = 0.0
+    manual_total = 0.0
     rows = []
     with get_connection(tenant_id) as conn:
         cur = conn.cursor()
@@ -240,8 +241,13 @@ def collect_fuel_expenses(tenant_id, start_date, end_date):
                 continue
             liters = float(r["fuel_consumed"] or 0)
             cost = liters * float(r["fuel_price_usd"] or 0)
-            total += cost
+            manual_total += cost
             rows.append({"machine": r["machine_id"], "date": d.strftime("%d/%m/%Y"), "liters": liters,
                          "cost": cost, "source": f"Ingénierie ({r['shift']})" if r["shift"] else "Ingénierie"})
+    # Ravitaillements et consommation par poste décrivent le MÊME gasoil : on ne les
+    # additionne pas. Les ravitaillements font foi ; la consommation saisie par poste
+    # n'est comptée que s'il n'y a aucun ravitaillement sur la période.
+    if total == 0:
+        total = manual_total
     rows.sort(key=lambda x: x["date"])
     return total, rows
