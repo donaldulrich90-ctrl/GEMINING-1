@@ -1,6 +1,6 @@
 """Vues — connexion, déconnexion, dashboard, et onglets (à venir)."""
 import json
-from datetime import date
+from datetime import date, datetime
 
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -967,6 +967,21 @@ def validation_view(request):
                 operators.add_loading(tid, me, truck, request.POST.get("mineral_type", ""),
                                       request.POST.get("grade", ""), request.POST.get("destination", ""))
                 message = f"Chargement validé pour {truck} — notification envoyée."
+                # Option (Production › configuration) : chaque chargement validé compte comme un voyage.
+                try:
+                    from core import production as prod
+                    pcfg = prod.load_config(tid)
+                    if pcfg["voyages_depuis_validation"]:
+                        code = prod.VALIDATION_MAP.get(request.POST.get("mineral_type", ""), "")
+                        ok, msg, _r = prod.add_voyage(
+                            tid, pcfg, FleetManager(tid).get(truck), None,
+                            "Jour" if 6 <= datetime.now().hour < 18 else "Nuit",
+                            "", "", code, request.POST.get("destination", ""), 1,
+                            note="Validation opérateur — teneur : " + request.POST.get("grade", ""),
+                            saisi_par=me, source_ref="validation")
+                        message += (" Voyage compté en production." if ok else " ⚠ Voyage non compté : " + msg)
+                except Exception:
+                    pass
         elif action == "ack":
             if operators.acknowledge(tid, request.POST.get("notif_id"), me):
                 message = "Ordre de déchargement acquitté."
@@ -1216,28 +1231,39 @@ def planification_view(request):
 
     plan = storage.load_tenant_json(tid, "planification", None)
 
+    # Réel = production par voyage (tonnes comptées une seule fois, sur les camions).
+    # À défaut de voyages saisis : saisies par engin (Données ingénierie), signalées.
     actuals = {}
+    actuals_source = "aucune"
     try:
-        conn = get_connection(tid)
-        try:
-            cur = conn.execute(
-                "SELECT entry_date, COALESCE(SUM(production_tonnes),0) AS t "
-                "FROM manual_entries GROUP BY entry_date"
-            )
-            for row in cur.fetchall():
-                d = str(row["entry_date"] or "")[:10]
-                if d:
-                    actuals[d] = actuals.get(d, 0) + (row["t"] or 0)
-        finally:
-            conn.close()
+        from core import production as prod
+        if prod.has_voyages(tid):
+            actuals = prod.daily_tonnes(tid)
+            actuals_source = "voyages"
     except Exception:
         actuals = {}
+    if actuals_source != "voyages":
+        try:
+            with get_connection(tid) as conn:
+                cur = conn.execute(
+                    "SELECT entry_date, COALESCE(SUM(production_tonnes),0) AS t "
+                    "FROM manual_entries GROUP BY entry_date"
+                )
+                for row in cur.fetchall():
+                    d = str(row["entry_date"] or "")[:10]
+                    if d:
+                        actuals[d] = actuals.get(d, 0) + (row["t"] or 0)
+            if actuals:
+                actuals_source = "saisies_engins"
+        except Exception:
+            actuals = {}
 
     ctx = {
         "plan_json": mark_safe(json.dumps(plan).replace("</", "<\\/")),
         "actuals_json": mark_safe(json.dumps(actuals).replace("</", "<\\/")),
         "can_edit": can_edit,
         "message": message,
+        "actuals_source": actuals_source,
     }
     return render(request, "planification.html", ctx)
 
@@ -1770,11 +1796,112 @@ def carriere_view(request):
     return render(request, "carriere.html", ctx)
 
 
+# ---------------------------------------------------------------------------
+# PRODUCTION — production par voyage (minerai / stérile, provenance → destination)
+# ---------------------------------------------------------------------------
+TRUCK_TYPES = ("Dumper", "Camion")
+
+
+def production_view(request):
+    """Production par voyage : saisie, synthèse minerai / stérile, ratio, teneur, onces."""
+    from core import production as prod
+    from datetime import date
+    tid = _tenant(request)
+    message, error = None, None
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    manager = FleetManager(tid)
+    machines = manager.machines
+    trucks = [m for m in machines if m.type in TRUCK_TYPES] or list(machines)
+    loaders = [m for m in machines if m.type not in TRUCK_TYPES]
+    cfg = prod.load_config(tid)
+    who = request.ge_user.get("user", "Système")
+
+    if request.method == "POST" and can_edit:
+        action = request.POST.get("action")
+        if action == "voyage":
+            ok, msg, _rec = prod.add_voyage(
+                tid, cfg, manager.get(request.POST.get("camion_id") or ""),
+                request.POST.get("date"), request.POST.get("poste"),
+                request.POST.get("chargeur_id"), request.POST.get("provenance"),
+                request.POST.get("materiau"), request.POST.get("destination"),
+                request.POST.get("nb_voyages"), request.POST.get("pesee"),
+                request.POST.get("teneur"), request.POST.get("note"), who)
+            if ok:
+                message = "Voyage enregistré — " + msg
+            else:
+                error = msg
+        elif action == "del_voyage":
+            prod.delete_voyage(tid, request.POST.get("rec_id") or "")
+            message = "Saisie supprimée."
+        elif action == "config_materiaux":
+            mats = []
+            for i, m in enumerate(cfg["materiaux"]):
+                if request.POST.get("del_%d" % i):
+                    continue
+                mats.append({"code": m["code"],
+                             "label": (request.POST.get("label_%d" % i) or m["label"]).strip()[:60],
+                             "classe": request.POST.get("classe_%d" % i) if request.POST.get("classe_%d" % i) in prod.CLASSES else m["classe"],
+                             "densite": prod._num(request.POST.get("densite_%d" % i))})
+            new_label = (request.POST.get("new_label") or "").strip()[:60]
+            if new_label:
+                code = "".join(c if c.isalnum() else "_" for c in new_label.lower())[:30].strip("_") or "materiau"
+                base, k = code, 2
+                while any(m["code"] == code for m in mats):
+                    code, k = "%s_%d" % (base, k), k + 1
+                classe = request.POST.get("new_classe") if request.POST.get("new_classe") in prod.CLASSES else "sterile"
+                mats.append({"code": code, "label": new_label, "classe": classe,
+                             "densite": prod._num(request.POST.get("new_densite"))})
+            cfg["materiaux"] = mats
+            cfg["voyages_depuis_validation"] = bool(request.POST.get("voyages_depuis_validation"))
+            prod.save_config(tid, cfg)
+            message = "Matériaux et densités enregistrés."
+        elif action == "config_facteurs":
+            facteurs = {}
+            for t in trucks:
+                f = {}
+                for j, m in enumerate(cfg["materiaux"]):
+                    v = prod._num(request.POST.get("f_%s_%d" % (t.id, j)))
+                    if v and v > 0:
+                        f[m["code"]] = v
+                if f:
+                    facteurs[t.id] = f
+            cfg["facteurs"] = facteurs
+            prod.save_config(tid, cfg)
+            message = "Facteurs de charge enregistrés."
+        cfg = prod.load_config(tid)
+
+    start, end = prod.period_bounds(request.GET.get("month"), request.GET.get("start"), request.GET.get("end"))
+    sums = prod.summary(tid, cfg, start, end)
+    labels = {m["code"]: m["label"] for m in cfg["materiaux"]}
+    voyages = prod.list_voyages(tid, start, end, limit=300)
+    for v in voyages:
+        v["materiau_label"] = labels.get(v["materiau"], v["materiau"])
+        v["base_label"] = prod.BASE_LABELS.get(v["base_tonnage"], v["base_tonnage"])
+    facteurs_rows = []
+    for t in trucks:
+        f = cfg["facteurs"].get(t.id, {})
+        facteurs_rows.append({"id": t.id, "model": t.model, "capacity": t.capacity,
+                              "cells": [{"name": "f_%s_%d" % (t.id, j), "value": f.get(m["code"]) or ""}
+                                        for j, m in enumerate(cfg["materiaux"])]})
+    ctx = {
+        "message": message, "error": error, "can_edit": can_edit,
+        "today": date.today().isoformat(), "month": request.GET.get("month") or start[:7],
+        "start": start, "end": end, "sums": sums, "voyages": voyages,
+        "trucks": trucks, "loaders": loaders, "postes": prod.POSTES,
+        "materiaux": cfg["materiaux"], "classes": [(c, prod.CLASSE_LABELS[c]) for c in prod.CLASSES],
+        "provenances": cfg["provenances"], "destinations": cfg["destinations"],
+        "facteurs_rows": facteurs_rows, "voyages_depuis_validation": cfg["voyages_depuis_validation"],
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+    }
+    return render(request, "production.html", ctx)
+
+
 _VIEW_BY_SLUG = {
     "dashboard": dashboard_view,
     "planification": planification_view,
     "besoins": besoins_view,
     "cycles": cycles_view,
+    "production": production_view,
     "souterrain": souterrain_view,
     "carriere": carriere_view,
     "carburant": carburant_view,

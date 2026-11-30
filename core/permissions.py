@@ -12,6 +12,7 @@ TABS = [
     ("PLANIFICATION",        "🗓️ PLAN.",       "dashboard",            "planification"),
     ("EXPRESSION DE BESOIN", "📝 BESOINS",     "dashboard",            "besoins"),
     ("CYCLES",               "🔄 CYCLES",      "cycles",               "cycles"),
+    ("PRODUCTION",           "🚚 PRODUCTION",  "cycles",               "production"),
     ("EXPLOITATION SOUT.",   "⛏ SOUTERRAIN",  "cycles",               "souterrain"),
     ("CARRIÈRE",             "🏔 CARRIÈRE",    "cycles",               "carriere"),
     ("CARBURANT",            "⛽ CARBURANT",   "carburant",            "carburant"),
@@ -50,6 +51,7 @@ MINE_TYPE_LABELS = {
 # slug d'onglet -> type de mine qui seul y a droit.
 TYPE_SPECIFIC_SLUGS = {
     "cycles": "ciel_ouvert",     # cycles de production fosse (ciel ouvert)
+    "production": "ciel_ouvert", # production par voyage (minerai / stérile)
     "souterrain": "souterrain",  # exploitation souterraine
     "carriere": "carriere",      # carrière de granulats
 }
