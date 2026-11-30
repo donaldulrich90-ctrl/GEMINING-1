@@ -127,6 +127,7 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - **Abonnement parrainé** : `is_tenant_billing_ok(sous-traitant)` = rattachement actif ET abonnement de la mine valide. La mine peut suspendre / réactiver l'accès.
   - La mine reçoit en lecture seule, par mois : production (minerai, stérile, voyages, jour par jour), heures, dispo, UoA, pannes, sécurité (LTI, jours sans LTI, permis expirés), explosifs consommés, attachement (tarifs du sous-traitant × quantités réelles). Une mine ne voit que ses sous-traitants ; un sous-traitant ne voit rien d'autre que ses données.
   - Dashboard : bandeau « Sous-traitant de … » ou nombre de sous-traitants ; console Gestionnaire : colonne « Sous-traitant de ».
+  - **Forfaits paramétrables** (console Gestionnaire › « Forfaits & nombre de sous-traitants », réglage plateforme `settings.platform.forfaits` dans app_database.json) : ajouter / renommer / supprimer un forfait et fixer son quota ; un renommage est reporté sur les entreprises ; forfait inconnu ⇒ quota le plus restrictif. Les listes « Plan » de la console suivent ces forfaits.
   - **Quota de sous-traitants actifs** (`reseau.QUOTA_PAR_PLAN`) : free 1, standard 3, premium illimité ; ajustable par entreprise dans la console (champ `max_sous_traitants` : nombre, -1 = illimité, auto = selon le plan). Création et réactivation refusées au-delà ; un sous-traitant suspendu libère sa place.
 
 ## 6. À FAIRE (prochaines étapes)

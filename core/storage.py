@@ -147,6 +147,24 @@ def save_database(db: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Réglages de la plateforme (console Gestionnaire)
+# ---------------------------------------------------------------------------
+def get_platform_setting(key: str, default=None):
+    s = (get_database().get("settings") or {}).get("platform") or {}
+    return s.get(key, default)
+
+
+def set_platform_setting(key: str, value) -> None:
+    db = get_database()
+    settings = db.get("settings") if isinstance(db.get("settings"), dict) else {}
+    plat = settings.get("platform") if isinstance(settings.get("platform"), dict) else {}
+    plat[key] = value
+    settings["platform"] = plat
+    db["settings"] = settings
+    save_database(db)
+
+
+# ---------------------------------------------------------------------------
 # Registre des entreprises (tenants)
 # ---------------------------------------------------------------------------
 def get_tenants_registry() -> dict:

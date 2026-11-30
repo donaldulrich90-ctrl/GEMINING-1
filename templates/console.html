@@ -48,13 +48,33 @@
     </div>
 
     <div class="content-card">
+      <h3>⚙️ Forfaits &amp; nombre de sous-traitants</h3>
+      <form method="post" class="ge-form" style="max-width:640px;">
+        {% csrf_token %}<input type="hidden" name="action" value="forfaits"><input type="hidden" name="n_forfaits" value="{{ forfaits|length }}">
+        <table class="ge-table">
+          <thead><tr><th>Forfait</th><th>Sous-traitants actifs autorisés</th></tr></thead>
+          <tbody>
+            {% for f in forfaits %}
+            <tr><td><input type="text" name="plan_{{ forloop.counter0 }}" value="{{ f.plan }}"></td>
+                <td><input type="number" min="-1" step="1" name="quota_{{ forloop.counter0 }}" value="{% if f.quota is not None %}{{ f.quota }}{% endif %}" placeholder="illimité"></td></tr>
+            {% endfor %}
+            <tr><td><input type="text" name="plan_{{ forfaits|length }}" placeholder="Nouveau forfait (ex. entreprise)"></td>
+                <td><input type="number" min="-1" step="1" name="quota_{{ forfaits|length }}" placeholder="illimité"></td></tr>
+          </tbody>
+        </table>
+        <p style="color:#7d8c9a;font-size:12px">Quota vide = illimité. Videz le nom d'un forfait pour le supprimer (les entreprises qui l'avaient prennent alors le quota le plus restrictif). Une entreprise précise peut avoir son propre quota (« Modifier une entreprise »).</p>
+        <button class="btn-primary">Enregistrer les forfaits</button>
+      </form>
+    </div>
+
+    <div class="content-card">
       <h3>➕ Nouveau client SaaS (entreprise + administrateur)</h3>
       <form method="post" class="ge-form" style="max-width:900px;">
         {% csrf_token %}<input type="hidden" name="action" value="create_client">
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
           <div><label>Nom de l'entreprise</label><input type="text" name="name" required></div>
           <div><label>Identifiant (vide = auto)</label><input type="text" name="tid" placeholder="ex. vital-mining"></div>
-          <div><label>Plan</label><select name="plan"><option>free</option><option selected>standard</option><option>premium</option></select></div>
+          <div><label>Plan</label><select name="plan">{% for f in forfaits %}<option{% if f.plan == "standard" %} selected{% endif %}>{{ f.plan }}</option>{% endfor %}</select></div>
         </div>
         <div><label>Type de mine <span style="color:#e06c6c">*</span> (détermine les onglets visibles)</label>
           <select name="type_mine" required>
@@ -95,7 +115,7 @@
             {% for c in mine_type_choices %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
           </select>
           <div style="display:flex;gap:8px;">
-            <div style="flex:1;"><label>Plan</label><select name="plan"><option value="">—</option><option>free</option><option>standard</option><option>premium</option></select></div>
+            <div style="flex:1;"><label>Plan</label><select name="plan"><option value="">—</option>{% for f in forfaits %}<option>{{ f.plan }}</option>{% endfor %}</select></div>
             <div style="flex:1;"><label>Quota sous-traitants</label><input type="text" name="max_sous_traitants" placeholder="vide = inchangé · auto = selon le plan · -1 = illimité · ou un nombre"></div>
             <div style="flex:1;"><label>Fin abonnement</label><input type="date" name="subscription_end"></div>
           </div>
