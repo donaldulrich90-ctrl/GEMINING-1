@@ -15,6 +15,7 @@ TABS = [
     ("PRODUCTION",           "🚚 PRODUCTION",  "cycles",               "production"),
     ("EXPLOITATION SOUT.",   "⛏ SOUTERRAIN",  "cycles",               "souterrain"),
     ("CARRIÈRE",             "🏔 CARRIÈRE",    "cycles",               "carriere"),
+    ("USINE",                "🏭 USINE",       "cycles",               "usine"),
     ("CARBURANT",            "⛽ CARBURANT",   "carburant",            "carburant"),
     ("MAINT.",               "🔧 MAINT.",      "maintenance",          "maintenance"),
     ("GESTION STOCK",        "📦 STOCK",       "stock",                "stock"),
@@ -52,6 +53,7 @@ MINE_TYPE_LABELS = {
 TYPE_SPECIFIC_SLUGS = {
     "cycles": "ciel_ouvert",     # cycles de production fosse (ciel ouvert)
     "production": "ciel_ouvert", # production par voyage (minerai / stérile)
+    "usine": ("ciel_ouvert", "souterrain"),  # stocks ROM, usine, coulées (mines d'or)
     "souterrain": "souterrain",  # exploitation souterraine
     "carriere": "carriere",      # carrière de granulats
 }
@@ -80,7 +82,7 @@ def authorized_tabs(user: dict, mine_type=None):
     result = []
     for key, label, perm, slug in TABS:
         req_type = TYPE_SPECIFIC_SLUGS.get(slug)
-        if req_type and mt and req_type != mt:
+        if req_type and mt and mt not in (req_type if isinstance(req_type, tuple) else (req_type,)):
             continue  # onglet d'un autre type de mine -> masqué
         if key == "MARCHÉ OR":
             result.append(TAB_BY_KEY[key])          # toujours visible (hors opérateur)
