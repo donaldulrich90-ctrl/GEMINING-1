@@ -3,7 +3,7 @@
 {% block content %}
 <div class="dash-header">
   <h1>🦺 Santé &amp; sécurité (SST)</h1>
-  <p>Fiches sécurité, contrôles conducteurs et suivi</p>
+  <p>Indicateurs (LTIFR, TRIFR, jours sans accident) · événements classés &amp; actions · permis de travail · fiches et contrôles conducteurs</p>
 </div>
 
 {% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
@@ -15,8 +15,106 @@
   <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">📅 Contrôles (30 j)</div><div class="kpi-val">{{ nb_recent }}</div><div class="kpi-sub">Sur le dernier mois</div></div>
 </div>
 
-{% if can_edit %}
 <datalist id="staff-list">{% for e in staff %}<option value="{{ e.name }}">{% endfor %}</datalist>
+<div class="content-card">
+  <h3>🛡 Indicateurs sécurité</h3>
+  <div class="kpi-grid" style="margin-top:6px">
+    <div class="dashboard-kpi {% if sec.jours_sans_lti is None or sec.jours_sans_lti >= 30 %}kpi-border-success{% else %}kpi-border-danger{% endif %}"><div class="kpi-lab">📆 Jours sans accident avec arrêt</div><div class="kpi-val">{% if sec.jours_sans_lti is not None %}{{ sec.jours_sans_lti }}{% else %}—{% endif %}</div><div class="kpi-sub">{% if sec.dernier_lti %}dernier LTI le {{ sec.dernier_lti }}{% else %}aucun LTI enregistré{% endif %}</div></div>
+    <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">📉 LTIFR (12 mois)</div><div class="kpi-val">{% if sec.douze_mois.ltifr is not None %}{{ sec.douze_mois.ltifr }}{% else %}—{% endif %}</div><div class="kpi-sub">{{ sec.douze_mois.lti }} LTI · par million d'heures</div></div>
+    <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">📉 TRIFR (12 mois)</div><div class="kpi-val">{% if sec.douze_mois.trifr is not None %}{{ sec.douze_mois.trifr }}{% else %}—{% endif %}</div><div class="kpi-sub">{{ sec.douze_mois.recordables }} accidents enregistrables</div></div>
+    <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⏱ Taux de gravité (12 mois)</div><div class="kpi-val">{% if sec.douze_mois.gravite is not None %}{{ sec.douze_mois.gravite }}{% else %}—{% endif %}</div><div class="kpi-sub">{{ sec.douze_mois.jours_perdus|floatformat:0 }} jours perdus · par 1 000 h</div></div>
+    <div class="dashboard-kpi {% if sec.actions_en_retard %}kpi-border-danger{% else %}kpi-border-muted{% endif %}"><div class="kpi-lab">🔧 Actions correctives</div><div class="kpi-val">{{ sec.actions_ouvertes|length }}</div><div class="kpi-sub">ouvertes · {{ sec.actions_en_retard }} en retard</div></div>
+    <div class="dashboard-kpi {% if sec.permis_expires %}kpi-border-danger{% else %}kpi-border-muted{% endif %}"><div class="kpi-lab">📝 Permis de travail</div><div class="kpi-val">{{ sec.permis_ouverts }}</div><div class="kpi-sub">ouverts · {{ sec.permis_expires }} expiré(s) non clos</div></div>
+  </div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">12 mois glissants : {{ sec.periode12.0 }} → {{ sec.periode12.1 }} · {{ sec.douze_mois.heures|floatformat:0 }} h travaillées.{% if sec.douze_mois.mois_sans_heures %} <span style="color:#f5b800">Heures non saisies pour : {% for m in sec.douze_mois.mois_sans_heures %}{{ m }}{% if not forloop.last %}, {% endif %}{% endfor %} — les taux sont calculés sans ces mois.</span>{% endif %} LTIFR = (LTI + décès) × 10⁶ ÷ heures ; TRIFR = (décès + LTI + RWI + MTI) × 10⁶ ÷ heures.</p>
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Classe</th><th style="text-align:right">Mois en cours</th><th style="text-align:right">12 mois</th></tr></thead>
+    <tbody>{% for c in sec.douze_mois.par_classe %}<tr><td>{{ c.label }}</td><td style="text-align:right">{% for m in sec.mois.par_classe %}{% if m.cle == c.cle %}{{ m.n }}{% endif %}{% endfor %}</td><td style="text-align:right">{{ c.n }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</div>
+
+{% if can_edit %}
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>🚨 Déclarer un événement</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="evenement">
+      <label>Date</label><input type="date" name="date" value="{{ today }}">
+      <label>Classe *</label><select name="classe">{% for k, l, r in sec_classes %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+      <label>Lieu</label><input type="text" name="lieu" placeholder="Fosse, atelier, route…">
+      <label>Personne concernée</label><input list="staff-list" name="personne" placeholder="Facultatif">
+      <label>Jours perdus</label><input type="number" step="1" min="0" name="jours_perdus" placeholder="0">
+      <label>Description *</label><textarea name="description" rows="3" required></textarea>
+      <label>Cause identifiée</label><input type="text" name="cause">
+      <label>Action corrective</label><input type="text" name="action" placeholder="Laisser vide si aucune">
+      <label>Responsable</label><input list="staff-list" name="responsable">
+      <label>Échéance</label><input type="date" name="echeance">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+    </form>
+  </div>
+  <div class="content-card">
+    <h3>⏱ Heures travaillées du mois</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="heures">
+      <label>Mois</label><input type="month" name="mois" value="{{ this_month }}">
+      <label>Effectif moyen</label><input type="number" step="any" min="0" name="effectif">
+      <label>Heures travaillées *</label><input type="number" step="any" min="0" name="heures" required>
+      <label>Note</label><input type="text" name="note" placeholder="Source : pointage, sous-traitants inclus…">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+      <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Toutes les personnes exposées (salariés et sous-traitants). Une nouvelle saisie remplace celle du même mois.</p>
+    </form>
+    {% if sec.heures %}<table class="ge-table" style="margin-top:10px"><thead><tr><th>Mois</th><th style="text-align:right">Effectif</th><th style="text-align:right">Heures</th></tr></thead><tbody>{% for h in sec.heures %}<tr><td>{{ h.mois }}</td><td style="text-align:right">{% if h.effectif %}{{ h.effectif|floatformat:0 }}{% else %}—{% endif %}</td><td style="text-align:right">{{ h.heures|floatformat:0 }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+  </div>
+  <div class="content-card">
+    <h3>📝 Nouveau permis de travail</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="permis">
+      <label>N° de permis</label><input type="text" name="numero" placeholder="PT-…">
+      <label>Type *</label><select name="type">{% for t in permis_types %}<option>{{ t }}</option>{% endfor %}</select>
+      <label>Zone</label><input type="text" name="zone">
+      <label>Travaux</label><input type="text" name="description">
+      <label>Demandeur</label><input list="staff-list" name="demandeur">
+      <label>Autorisé par</label><input list="staff-list" name="autorise_par">
+      <label>Début *</label><input type="date" name="debut" value="{{ today }}">
+      <label>Fin de validité *</label><input type="date" name="fin" value="{{ today }}">
+      <button type="submit" class="btn-primary">Ouvrir le permis</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>📝 Permis de travail</h3>
+  {% if sec.permis %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>N°</th><th>Type</th><th>Zone</th><th>Travaux</th><th>Demandeur</th><th>Autorisé par</th><th>Validité</th><th>Statut</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for p in sec.permis %}<tr{% if p.expire %} style="background:rgba(224,108,108,.12)"{% endif %}><td>{{ p.numero|default:"—" }}</td><td>{{ p.type }}</td><td>{{ p.zone }}</td><td>{{ p.description }}</td><td>{{ p.demandeur }}</td><td>{{ p.autorise_par }}</td><td>{{ p.debut }} → {{ p.fin }}</td>
+      <td>{{ p.statut }}{% if p.expire %} <span style="color:#e06c6c">⚠ expiré</span>{% endif %}{% if p.cloture_le %}<br><span style="color:#7d8c9a;font-size:11px">{{ p.cloture_le }} · {{ p.cloture_par }}</span>{% endif %}</td>
+      {% if can_edit %}<td>{% if p.statut == "Ouvert" %}<form method="post" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="close_permis"><input type="hidden" name="rec_id" value="{{ p.id }}"><button type="submit" class="btn-primary" style="width:auto;padding:4px 10px;font-size:12px">Clôturer</button></form> <form method="post" style="display:inline" onsubmit="return confirm('Annuler ce permis ?')">{% csrf_token %}<input type="hidden" name="action" value="cancel_permis"><input type="hidden" name="rec_id" value="{{ p.id }}"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px">Annuler</button></form>{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p style="color:#7d8c9a">Aucun permis.</p>{% endif %}
+</div>
+
+<div class="content-card">
+  <h3>🚨 Événements de sécurité</h3>
+  {% if sec.evenements %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th>Classe</th><th>Lieu</th><th>Personne</th><th style="text-align:right">Jours perdus</th><th>Description</th><th>Action</th><th>Responsable</th><th>Échéance</th><th>Statut</th></tr></thead>
+    <tbody>{% for e in sec.evenements %}<tr><td>{{ e.date }}</td><td><strong>{{ e.classe_label }}</strong></td><td>{{ e.lieu }}</td><td>{{ e.personne }}</td><td style="text-align:right">{{ e.jours_perdus|floatformat:0 }}</td><td>{{ e.description }}{% if e.cause %}<br><span style="color:#7d8c9a;font-size:11px">Cause : {{ e.cause }}</span>{% endif %}</td><td>{{ e.action|default:"—" }}</td><td>{{ e.responsable }}</td>
+      <td{% if e.en_retard %} style="color:#e06c6c"{% endif %}>{{ e.echeance|default:"—" }}</td>
+      <td>{{ e.statut }}{% if can_edit and e.statut == "Ouverte" %}<form method="post" style="margin-top:4px">{% csrf_token %}<input type="hidden" name="action" value="close_action"><input type="hidden" name="rec_id" value="{{ e.id }}"><button type="submit" class="btn-primary" style="width:auto;padding:4px 10px;font-size:12px">Clôturer</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p style="color:#7d8c9a">Aucun événement classé.</p>{% endif %}
+</div>
+
+<h2 style="color:var(--ge-gold);font-size:16px;margin:18px 0 8px">🚧 Fiches SST &amp; contrôles conducteurs</h2>
+{% if can_edit %}
 <div class="actions-grid">
   <div class="content-card">
     <h3>🚧 Nouveau contrôle conducteur</h3>

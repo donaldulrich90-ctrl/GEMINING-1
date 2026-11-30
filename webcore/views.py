@@ -905,6 +905,22 @@ def sst_view(request):
                                  (request.POST.get("lieu") or "").strip(),
                                  request.POST.get("gravite", "Faible"), desc, who)
                 message = "Fiche SST enregistrée."
+        elif action in ("evenement", "close_action", "heures", "permis", "close_permis", "cancel_permis"):
+            from core import securite as sec
+            P = request.POST
+            ok, msg = True, None
+            if action == "evenement":
+                ok, msg = sec.add_evenement(tid, P, who)
+            elif action == "close_action":
+                sec.close_action(tid, P.get("rec_id")); msg = "Action clôturée."
+            elif action == "heures":
+                ok, msg = sec.set_heures(tid, P.get("mois"), P.get("effectif"), P.get("heures"), P.get("note"), who)
+            elif action == "permis":
+                ok, msg = sec.add_permis(tid, P, who)
+            else:
+                sec.close_permis(tid, P.get("rec_id"), who, "Annulé" if action == "cancel_permis" else "Clos")
+                msg = "Permis annulé." if action == "cancel_permis" else "Permis clôturé."
+            message = msg if ok else "⚠ " + msg
         elif action == "check":
             cond = (request.POST.get("conducteur") or "").strip()
             veh = (request.POST.get("vehicule") or "").strip()
@@ -931,8 +947,10 @@ def sst_view(request):
         "nb_fiches": len(entries), "nb_checks": len(checks),
         "nb_incidents": sum(1 for e in entries if "incident" in (e.get("type") or "").lower() or "accident" in (e.get("type") or "").lower()),
         "nb_recent": sstmod.count_recent(checks, ["date_controle", "ts"], 30),
-        "today": date.today().isoformat(),
+        "today": date.today().isoformat(), "this_month": date.today().strftime("%Y-%m"),
     }
+    from core import securite as sec
+    ctx.update({"sec": sec.indicateurs(tid), "sec_classes": sec.CLASSES, "permis_types": sec.PERMIS_TYPES})
     return render(request, "sst.html", ctx)
 
 
@@ -2053,6 +2071,47 @@ def rentabilite_view(request):
     return render(request, "rentabilite.html", ctx)
 
 
+# ---------------------------------------------------------------------------
+# EXPLOSIFS — registre du magasin et tirs
+# ---------------------------------------------------------------------------
+def explosifs_view(request):
+    from core import explosifs as ex
+    from core.kpi import month_bounds
+    tid = _tenant(request)
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    who = request.ge_user.get("user", "Système")
+    month = (request.GET.get("month") or date.today().strftime("%Y-%m"))[:7]
+    cfg = ex.load_config(tid)
+    message, error = None, None
+    if request.method == "POST" and can_edit:
+        a, P = request.POST.get("action"), request.POST
+        ok, msg = True, None
+        if a == "mouvement":
+            ok, msg = ex.add_mouvement(tid, cfg, P, who)
+        elif a == "tir":
+            ok, msg = ex.add_tir(tid, P, who)
+        elif a == "seuils":
+            for i, pr in enumerate(cfg["produits"]):
+                pr["seuil"] = ex._num(P.get("seuil_%d" % i), 0)
+            ex.save_config(tid, cfg)
+            msg = "Seuils d'alerte enregistrés."
+        if ok:
+            message = msg
+        else:
+            error = msg
+        cfg = ex.load_config(tid)
+    start, end = month_bounds(month)
+    tirs_rows, tirs_recent, tirs_tot = ex.tirs(tid, cfg, start, end)
+    ctx = {
+        "message": message, "error": error, "can_edit": can_edit, "month": month, "start": start, "end": end,
+        "today": date.today().isoformat(), "produits": cfg["produits"], "stocks": ex.stocks(tid, cfg),
+        "registre": ex.registre(tid, cfg, start, end), "tirs": tirs_rows, "tirs_recent": tirs_recent,
+        "tirs_tot": tirs_tot, "types_mvt": [(k, v[0]) for k, v in ex.MOUVEMENTS.items()],
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+    }
+    return render(request, "explosifs.html", ctx)
+
+
 _VIEW_BY_SLUG = {
     "dashboard": dashboard_view,
     "planification": planification_view,
@@ -2071,6 +2130,7 @@ _VIEW_BY_SLUG = {
     "carte": carte_view,
     "ingenierie": ingenierie_view,
     "sst": sst_view,
+    "explosifs": explosifs_view,
     "messagerie": messagerie_view,
     "validation": validation_view,
     "rh": rh_view,

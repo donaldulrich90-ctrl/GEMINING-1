@@ -118,6 +118,9 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - Coûts saisis par mois et catégorie (FCFA, tables `couts_mine`, `ventes_or`) ; carburant repris des ravitaillements si non saisi. Coûts unitaires : par t déplacée, t minerai, BCM, t traitée.
   - Finance (ancien onglet) : `collect_fuel_expenses` ne compte plus deux fois le gasoil (ravitaillements + consommation par poste) ; bandeau signalant que les revenus de contrat y sont des estimations.
 
+- **Sécurité** (`core/securite.py`, onglet SST enrichi) : événements classés (décès, LTI, RWI, MTI, premiers soins, presqu'accident, dégât matériel, environnement) avec cause, action corrective, responsable, échéance, clôture ; heures travaillées par mois ; **LTIFR / TRIFR / taux de gravité** (mois et 12 mois glissants), jours sans LTI ; **permis de travail** (types, validité, clôture / annulation, alerte permis expiré non clos). Tables `evenements_securite`, `heures_travaillees`, `permis_travail`.
+- **Registre des explosifs** (`core/explosifs.py`, onglet « 🧨 EXPLOSIFS », permission sst, tous types de mine) : réceptions, sorties (rattachées à un tir), retours, destructions, ajustements ; stock et solde courant ; seuils d'alerte ; refus d'une sortie au-delà du stock ; pas de suppression (registre réglementaire, correction par mouvement inverse). Tirs : consommé (sorties − retours) contre charge prévue, facteur de poudre kg/BCM, détonateurs. Tables `explosifs_mouvements`, `tirs`.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)
