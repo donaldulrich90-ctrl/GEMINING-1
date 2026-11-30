@@ -14,7 +14,7 @@
   <label style="color:#9fb0c0;font-size:13px">Mois</label>
   <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
          style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
-  <span style="color:#7d8c9a;font-size:12px">{{ rows|length }} sous-traitant(s) rattaché(s){% if sub_end %} · abonnement valable jusqu'au {{ sub_end }}{% endif %}</span>
+  <span style="color:#7d8c9a;font-size:12px">{{ rows|length }} sous-traitant(s) rattaché(s) · <strong>{{ quota_used }} / {% if quota_max is None %}illimité{% else %}{{ quota_max }}{% endif %}</strong> actif(s) (forfait {{ plan }}){% if sub_end %} · abonnement valable jusqu'au {{ sub_end }}{% endif %}</span>
 </form>
 
 <div class="kpi-grid">
@@ -84,6 +84,9 @@
 {% if is_admin %}
 <div class="content-card">
   <h3>➕ Rattacher un nouveau sous-traitant</h3>
+  {% if quota_max is not None and quota_used >= quota_max %}
+  <p style="color:#e06c6c">⚠️ Limite de votre forfait atteinte ({{ quota_used }} / {{ quota_max }} sous-traitants actifs). Suspendez un sous-traitant ou contactez GOOD ENGINEERS pour passer à un forfait supérieur.</p>
+  {% else %}
   <form method="post" class="ge-form" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px;align-items:end">
     {% csrf_token %}<input type="hidden" name="action" value="create">
     <div><label>Nom de l'entreprise *</label><input type="text" name="name" required></div>
@@ -95,6 +98,7 @@
     <div><label>Mot de passe initial * (6 car. min.)</label><input type="password" name="admin_pass" required minlength="6" autocomplete="new-password"></div>
     <div><button type="submit" class="btn-primary">Créer l'espace du sous-traitant</button></div>
   </form>
+  {% endif %}
   <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Le sous-traitant reçoit un espace complet à son nom (engins, saisies, comptes de ses équipes), au même type de mine que vous. Son abonnement est inclus dans le vôtre : il reste actif tant que votre abonnement l'est et que vous ne le suspendez pas. Transmettez-lui l'identifiant et le mot de passe : il pourra le changer et créer ses propres utilisateurs dans son onglet Admin.</p>
 </div>
 {% endif %}

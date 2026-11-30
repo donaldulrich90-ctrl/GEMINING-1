@@ -1118,7 +1118,9 @@ def console_view(request):
             storage.set_tenant_active(t, not reg.get(t, {}).get("active", True))
             message = f"Statut de « {t} » modifié."
         elif action == "update":
+            _q = (request.POST.get("max_sous_traitants") or "").strip()
             _upd = {
+                "max_sous_traitants": ("" if _q == "auto" else _q) if _q != "" else None,
                 "name": request.POST.get("name"), "plan": request.POST.get("plan"),
                 "subscription_end": request.POST.get("subscription_end"),
                 "email": request.POST.get("email"), "phone": request.POST.get("phone"),
@@ -1136,6 +1138,7 @@ def console_view(request):
             else:
                 message = "La confirmation ne correspond pas à l'identifiant."
 
+    from core import reseau as _reseau
     reg = storage.get_tenants_registry()
     counts = {}
     for u in um.users_db:
@@ -1153,7 +1156,9 @@ def console_view(request):
                         "rccm": meta.get("rccm", "") or "—", "email": meta.get("email", "") or meta.get("phone", "") or "—",
                         "type_mine": _tm, "type_label": MINE_TYPE_LABELS.get(_tm, "⚠ Non typé"),
                         "users": counts.get(tid, 0),
-                        "parent": reg.get(meta.get("parent_tid") or "", {}).get("name", "") if meta.get("parent_tid") else ""})
+                        "parent": reg.get(meta.get("parent_tid") or "", {}).get("name", "") if meta.get("parent_tid") else "",
+                        "st_used": _reseau.usage(tid)[0] if not meta.get("parent_tid") else None,
+                        "st_max": _reseau.usage(tid)[1] if not meta.get("parent_tid") else None})
     mine_type_choices = [{"value": k, "label": v} for k, v in MINE_TYPE_LABELS.items()]
     ctx = {"message": message, "me": request.ge_user.get("user"), "tenants": tenants,
            "editable": [t for t in tenants if t["id"] != "default"],
@@ -2153,10 +2158,8 @@ def reseau_view(request):
                 P.get("email"), P.get("phone"), P.get("rccm"), P.get("activite"))
             message, error = (msg, None) if ok else (None, msg)
         elif a in ("suspend", "reactivate"):
-            if reseau.set_active(tid, P.get("child"), a == "reactivate"):
-                message = "Accès du sous-traitant %s." % ("réactivé" if a == "reactivate" else "suspendu")
-            else:
-                error = "Ce sous-traitant n'est pas rattaché à votre entreprise."
+            ok, msg = reseau.set_active(tid, P.get("child"), a == "reactivate")
+            message, error = (msg, None) if ok else (None, msg)
     rows, tot = reseau.consolidation(tid, month)
     detail = None
     st = request.GET.get("st")
@@ -2166,6 +2169,8 @@ def reseau_view(request):
         "message": message, "error": error, "is_admin": is_admin, "month": month,
         "rows": rows, "tot": tot, "detail": detail,
         "billing_ok": storage.is_tenant_billing_ok(tid),
+        "quota_used": reseau.usage(tid)[0], "quota_max": reseau.usage(tid)[1],
+        "plan": storage.get_tenant_record(tid).get("plan") or "standard",
         "sub_end": storage.get_tenant_record(tid).get("subscription_end") or "",
         "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }

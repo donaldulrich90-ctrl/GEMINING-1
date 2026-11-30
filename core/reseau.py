@@ -15,6 +15,33 @@ rien de la mine ni des autres sous-traitants.
 """
 from . import storage
 
+# Nombre de sous-traitants ACTIFS par forfait (None = illimité). Ajustable par
+# entreprise par le Gestionnaire (champ « max_sous_traitants » du registre).
+QUOTA_PAR_PLAN = {"free": 1, "standard": 3, "premium": None}
+
+
+def quota(parent_tid):
+    """Nombre maximal de sous-traitants actifs pour cette mine (None = illimité)."""
+    rec = storage.get_tenant_record(parent_tid)
+    v = rec.get("max_sous_traitants")
+    if v not in (None, ""):
+        try:
+            n = int(float(v))
+            return None if n < 0 else n
+        except (TypeError, ValueError):
+            pass
+    return QUOTA_PAR_PLAN.get((rec.get("plan") or "standard").strip().lower(), QUOTA_PAR_PLAN["standard"])
+
+
+def usage(parent_tid):
+    """(actifs, quota) — quota None = illimité."""
+    return sum(1 for c in children(parent_tid) if c["active"]), quota(parent_tid)
+
+
+def _plein(parent_tid):
+    n, q = usage(parent_tid)
+    return q is not None and n >= q
+
 
 def children(parent_tid):
     """Sous-traitants rattachés à la mine (registre), actifs ou suspendus."""
@@ -45,6 +72,10 @@ def create_sous_traitant(parent_tid, um, name, admin_user, admin_pass, email="",
         return False, "Nom du sous-traitant, identifiant et mot de passe (6 caractères minimum) requis.", None
     if um.get_user(admin_user):
         return False, "Cet identifiant existe déjà : choisissez-en un autre.", None
+    if _plein(parent_tid):
+        n, q = usage(parent_tid)
+        return False, ("Limite atteinte : votre abonnement permet %d sous-traitant(s) actif(s) (%d utilisé(s)). "
+                       "Suspendez-en un ou contactez GOOD ENGINEERS pour augmenter votre forfait." % (q, n)), None
     base = storage.slugify_tenant_name("%s-%s" % (parent_tid, name))
     tid, k = base, 2
     reg = storage.get_tenants_registry()
@@ -64,10 +95,14 @@ def create_sous_traitant(parent_tid, um, name, admin_user, admin_pass, email="",
 
 
 def set_active(parent_tid, child_tid, active):
+    """(ok, message). La réactivation respecte le quota de sous-traitants actifs."""
     if not is_child(parent_tid, child_tid):
-        return False
+        return False, "Ce sous-traitant n'est pas rattaché à votre entreprise."
+    if active and storage.get_tenant_record(child_tid).get("active") is False and _plein(parent_tid):
+        n, q = usage(parent_tid)
+        return False, "Limite atteinte (%d / %d sous-traitants actifs) : suspendez-en un autre d'abord." % (n, q)
     storage.set_tenant_active(child_tid, bool(active))
-    return True
+    return True, "Accès du sous-traitant %s." % ("réactivé" if active else "suspendu")
 
 
 # ---------------------------------------------------------------------------
