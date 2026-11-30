@@ -60,6 +60,7 @@ class Employee:
         self.total_retards = 0
         self.total_absences = 0
         self.jours_sans_retard_absence = 0
+        self.pin = ""  # numéro d'utilisateur sur la pointeuse (vide = nombre du matricule)
 
     def anciennete_annees(self):
         return round((date.today() - self.date_arrivee).days / 365.25, 1)
@@ -75,6 +76,7 @@ class Employee:
             "production_tonnes": self.production_tonnes, "total_retards": self.total_retards,
             "total_absences": self.total_absences,
             "jours_sans_retard_absence": self.jours_sans_retard_absence,
+            "pin": self.pin,
         }
 
     @classmethod
@@ -94,6 +96,7 @@ class Employee:
         e.total_retards = d.get("total_retards", 0)
         e.total_absences = d.get("total_absences", 0)
         e.jours_sans_retard_absence = d.get("jours_sans_retard_absence", 0)
+        e.pin = str(d.get("pin") or "")
         return e
 
 
@@ -188,6 +191,22 @@ class StaffManager:
             self.save()
             return True
         return False
+
+    def set_pin(self, matricule, pin):
+        """Numéro de la personne sur la pointeuse. Refuse un numéro déjà pris."""
+        pin = (pin or "").strip()
+        e = self.get_employee_by_matricule(matricule)
+        if not e:
+            return False, "Employé introuvable."
+        if pin and not pin.isdigit():
+            return False, "Le numéro pointeuse ne contient que des chiffres."
+        from .pointage import default_pin
+        for o in self.staff:
+            if o is not e and ((o.pin or default_pin(o.matricule)) == pin):
+                return False, f"Le numéro {pin} est déjà celui de {o.name}."
+        e.pin = pin
+        self.save()
+        return True, f"{e.name} : numéro pointeuse {pin or default_pin(e.matricule) or '—'}."
 
     def enregistrer_presence(self, matricule, statut="present", retard=False):
         e = self.get_employee_by_matricule(matricule)

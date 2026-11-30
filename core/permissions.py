@@ -25,6 +25,7 @@ TABS = [
     ("SOUS-TRAITANTS",       "⚒ S-TRAIT.",     "finance",              "soustraitants"),
     ("RÉSEAU",               "🤝 RÉSEAU",      "dashboard",            "reseau"),
     ("RH",                   "👥 RH",          "rh",                   "rh"),
+    ("POINTAGE",             "🖐 POINTAGE",    "rh",                   "pointage"),
     ("ADMIN",                "⚙️ ADMIN",       "admin",                "admin"),
     ("DONNÉES INGÉNIERIE",   "📐 ING.",        "donnees_ingenierie",   "ingenierie"),
     ("MESSAGERIE",           "💬 MESSAGERIE",  "messagerie",           "messagerie"),

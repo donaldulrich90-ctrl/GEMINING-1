@@ -29,6 +29,7 @@ NAV_GROUPS = [
         ("maintenance", "Maintenance"),
         ("stock", "Stock"),
         ("rh", "Personnel (RH)"),
+        ("pointage", "Pointage (empreinte)"),
     ]),
     ("Finance", [
         ("rentabilite", "Rentabilité"),
