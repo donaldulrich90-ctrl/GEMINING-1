@@ -372,3 +372,118 @@ h1, h2, h3, h4 { font-family: 'Oswald', 'Montserrat', sans-serif; font-weight: 7
   .ge-main, .ge-content, body, .ge-app { background: #fff !important; margin: 0; padding: 0; }
   .ge-doc { box-shadow: none; max-width: 100%; padding: 0; }
 }
+
+/* ===================================================================
+   NOUVELLE INTERFACE (essai, cookie ge_ui=v2)
+   En-tête compact d'une ligne + menu latéral groupé + panneau Marché.
+   =================================================================== */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ge-pill { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 2px 7px; border-radius: 4px; vertical-align: middle; }
+.ge-pill.ok { background: #28A745; color: #fff; }
+.ge-pill.warn { background: #FF6B00; color: #10251c; }
+.ge-pill.bad { background: #DC3545; color: #fff; }
+
+.ge-app.ge-v2 {
+  display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: 56px 1fr;
+  min-height: 100vh;
+}
+.ge-v2 .ge-top {
+  grid-column: 1 / -1; position: sticky; top: 0; z-index: 40;
+  height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  background: var(--ge-bg-2); border-bottom: 1px solid var(--ge-border);
+}
+.ge-top-burger, .ge-top-ic {
+  position: relative; width: 38px; height: 38px; flex: 0 0 38px; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--ge-text); border: 1px solid var(--ge-border); border-radius: 8px; cursor: pointer; font-size: 16px;
+}
+.ge-top-burger:hover, .ge-top-ic:hover { border-color: var(--ge-gold); color: var(--ge-gold); }
+.ge-top-ic.on { background: var(--ge-gold); color: #10251c; border-color: var(--ge-gold); }
+.ge-top-ic.has { box-shadow: 0 0 0 2px rgba(245,184,0,.35); }
+.ge-top-brand img { height: 38px; width: auto; display: block; }
+.ge-top-company { display: flex; align-items: center; gap: 8px; color: var(--ge-text); font-size: 14px; min-width: 0; padding-left: 12px; border-left: 1px solid var(--ge-border); }
+.ge-top-company img { height: 26px; max-width: 60px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; }
+.ge-top-company b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ge-top-spacer { flex: 1; }
+.ge-top-actions { position: relative; display: flex; align-items: center; gap: 8px; }
+.ge-top-user { display: flex; flex-direction: column; line-height: 1.15; font-size: 12px; padding: 0 4px; text-align: right; }
+.ge-top-user b { color: var(--ge-text); font-size: 13px; }
+.ge-top-user span { color: var(--ge-gold); font-weight: 600; }
+.ge-top-logout { margin: 0; }
+.ge-v2 .ge-bell-panel { top: 46px; }
+
+/* Pastille Marché + panneau */
+.ge-mk { position: relative; }
+.ge-mk-chip {
+  display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; cursor: pointer;
+  background: transparent; color: var(--ge-muted); border: 1px solid rgba(245,184,0,.45); border-radius: 8px; font: inherit; font-size: 13px;
+}
+.ge-mk-chip b { color: var(--ge-text); }
+.ge-mk-chip b.gold { color: var(--ge-gold); }
+.ge-mk-dot { width: 8px; height: 8px; border-radius: 50%; }
+.ge-mk-dot.ok { background: #28A745; } .ge-mk-dot.warn { background: #FF6B00; }
+.ge-mk-panel {
+  display: none; position: absolute; right: 0; top: 46px; width: min(380px, 92vw); z-index: 70;
+  background: var(--ge-panel); border: 1px solid rgba(245,184,0,.45); border-radius: 12px; padding: 14px 16px;
+  box-shadow: 0 14px 36px rgba(0,0,0,.45); color: var(--ge-text);
+}
+.ge-mk-panel.open { display: block; }
+.ge-mk-sec { padding: 10px 0; border-bottom: 1px solid var(--ge-border); }
+.ge-mk-sec:first-child { padding-top: 0; }
+.ge-mk-h { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ge-gold); margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+.ge-mk-big { font-family: 'Oswald', sans-serif; font-size: 26px; font-weight: 700; }
+.ge-mk-big small { font-size: 13px; color: var(--ge-muted); font-family: 'Montserrat', sans-serif; }
+.ge-mk-line { font-size: 13px; color: var(--ge-muted); margin: 3px 0; }
+.ge-mk-line b { color: var(--ge-text); }
+.ge-mk-src { font-size: 11px; color: var(--ge-muted); margin-top: 3px; }
+.ge-mk-conv { display: grid; grid-template-columns: 100px minmax(0,1fr) minmax(0,1fr); gap: 6px; }
+.ge-mk-conv input, .ge-mk-conv select { min-width: 0; height: 38px; background: var(--ge-bg); color: var(--ge-text); border: 1px solid var(--ge-border); border-radius: 6px; padding: 0 8px; font: inherit; font-size: 13px; }
+.ge-mk-res { margin-top: 8px; font-family: 'Oswald', sans-serif; font-size: 20px; font-weight: 700; color: var(--ge-gold); }
+.ge-mk-more { display: block; margin-top: 10px; font-size: 13px; font-weight: 600; }
+
+/* Menu latéral groupé */
+.ge-v2 .ge-side {
+  position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto;
+  background: var(--ge-bg-2); border-right: 1px solid var(--ge-border);
+  padding: 14px 10px 18px; display: flex; flex-direction: column; gap: 14px;
+}
+.ge-side-search { background: var(--ge-bg); color: var(--ge-text); border: 1px solid var(--ge-border); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 13px; }
+.ge-side-group { display: flex; flex-direction: column; gap: 1px; }
+.ge-side-h { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ge-gold); padding: 0 10px 5px; }
+.ge-side-link { color: var(--ge-text); font-size: 14px; padding: 8px 10px; border-radius: 7px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ge-side-link:hover { background: rgba(245,184,0,.10); color: var(--ge-text); }
+.ge-side-link.active { background: var(--ge-gold); color: #10251c; font-weight: 700; }
+.ge-side-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--ge-border); }
+.ge-side-old { width: 100%; background: transparent; color: var(--ge-muted); border: 1px dashed var(--ge-border); border-radius: 8px; padding: 9px; font: inherit; font-size: 12px; cursor: pointer; }
+.ge-side-old:hover { color: var(--ge-text); border-color: var(--ge-gold); }
+.ge-side-scrim { display: none; }
+.ge-v2 .ge-main { grid-column: 2; }
+.ge-v2 .ge-content { max-width: 1500px; }
+
+@media (min-width: 981px) {
+  .ge-app.ge-v2.ge-sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr); }
+  .ge-app.ge-v2.ge-sidebar-collapsed .ge-side { padding: 0; border: 0; overflow: hidden; }
+}
+@media (max-width: 980px) {
+  .ge-app.ge-v2 { grid-template-columns: minmax(0, 1fr); }
+  .ge-v2 .ge-main { grid-column: 1; }
+  .ge-v2 .ge-side { position: fixed; top: 56px; left: 0; z-index: 60; width: min(300px, 86vw); transform: translateX(-100%); transition: transform .22s ease; box-shadow: 8px 0 34px rgba(0,0,0,.5); }
+  .ge-app.ge-v2.ge-sidebar-open .ge-side { transform: translateX(0); }
+  .ge-app.ge-v2.ge-sidebar-open .ge-side-scrim { display: block; position: fixed; inset: 56px 0 0 0; z-index: 55; background: rgba(0,0,0,.45); }
+  .ge-top-user { display: none; }
+  .ge-side-link { padding: 11px 10px; font-size: 15px; }
+}
+@media (max-width: 640px) {
+  .ge-v2 .ge-top { gap: 6px; padding: 0 8px; }
+  .ge-top-brand img { height: 30px; }
+  .ge-top-company { padding-left: 8px; font-size: 13px; max-width: 30vw; }
+  .ge-top-company img { display: none; }
+  .ge-mk-rate { display: none; }
+  .ge-mk-chip { gap: 6px; padding: 0 8px; }
+  #ge-voice-btn { display: none; }
+  .ge-mk-panel { position: fixed; left: 4vw; right: 4vw; top: 60px; width: auto; }
+}
+@media (min-width: 981px) { .ge-v2 .ge-top-burger { display: inline-flex; } }
+@media print {
+  .ge-top, .ge-side, .ge-side-scrim { display: none !important; }
+  .ge-app.ge-v2 { display: block; }
+}

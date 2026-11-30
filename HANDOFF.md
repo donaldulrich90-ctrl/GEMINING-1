@@ -136,6 +136,13 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - **achat_propre** (sous-traitant) : prix moyen payé ; ajustement d'indexation = attachement × part carburant × (prix − prix de base) ÷ prix de base, ligne automatique dans l'attachement.
   - Commun : L/h et L/t par engin vs référence L/h. Rentabilité reprend le coût carburant selon le mode (CMUP, achats, ou 0 si fourni par la mine).
 
+### Nouvelle interface (essai) + cours de l'or réel
+- **Interface v2 en essai**, activée par l'utilisateur lui-même (cookie `ge_ui=v2`) : bouton « Nouvelle interface » dans l'en-tête actuel, et « Revenir à l'ancienne interface » en bas du nouveau menu. Sans le cookie, rien ne change.
+- v2 = en-tête compact d'une ligne (logo, entreprise, pastille Marché, notifications, voix, jour/nuit, utilisateur, déconnexion) + **menu latéral groupé** (`core/navigation.py`, `NAV_GROUPS`, libellés complets ; un onglet non classé va dans « Autres », les droits restent ceux d'`authorized_tabs`) + recherche de module ; sur téléphone, menu ☰ coulissant.
+- **Panneau Marché** (clic sur la pastille) : cours de l'or (once/gramme, $ et F), taux du jour, convertisseur, lien vers Marché de l'or.
+- **Cours de l'or : plus jamais de valeur inventée.** L'ancienne source (`api.metals.live`) ne répondait plus et l'app affichait 2000 $ codé en dur marqué « live ». Désormais : sources `gold-api.com` puis `goldprice.org` ; dernier cours réel mémorisé (`platform setting market_gold_last`) affiché « NON À JOUR » avec sa date ; sinon « INDISPONIBLE ». Taux de change : statut live / stale / fallback affiché.
+- Prochaine étape après validation : passer v2 par défaut, tableau de bord 3 niveaux, mode Saisie de poste, rapports.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

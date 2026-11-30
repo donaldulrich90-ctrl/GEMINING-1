@@ -16,8 +16,89 @@
   {% block head_extra %}{% endblock %}
 </head>
 <body>
-<div class="ge-app" id="ge-app">
+<div class="ge-app{% if ge_ui_v2 %} ge-v2{% endif %}" id="ge-app">
+{% if ge_ui_v2 %}
+  <header class="ge-top">
+    <button type="button" class="ge-top-burger" onclick="geToggleSidebar()" aria-label="Afficher ou masquer le menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <a class="ge-top-brand" href="{% url 'dashboard' %}" aria-label="Tableau de bord">
+      <img src="{% static 'img/good_engineers_logo.png' %}" alt="GOOD ENGINEERS">
+    </a>
+    <div class="ge-top-company">
+      {% if ge_tenant_logo_url %}<img src="{{ ge_tenant_logo_url }}" alt="">{% endif %}
+      <b>{{ ge_tenant_name }}</b>
+    </div>
+    <div class="ge-top-spacer"></div>
+    <div class="ge-mk">
+      <button type="button" class="ge-mk-chip" onclick="geMarketOpen()" aria-expanded="false" id="ge-mk-btn">
+        <span>Or <b class="gold">{% if ge_gold_oz_usd %}{{ ge_gold_oz_usd|floatformat:0 }} $/oz{% else %}—{% endif %}</b></span>
+        <span class="ge-mk-rate">1 USD = <b>{{ ge_rates.CFA|floatformat:0 }} F</b></span>
+        {% if ge_gold_status == "live" %}<span class="ge-mk-dot ok" title="À jour"></span>{% else %}<span class="ge-mk-dot warn" title="Non à jour"></span>{% endif %}
+      </button>
+      <div class="ge-mk-panel" id="ge-mk-panel">
+        <div class="ge-mk-sec">
+          <div class="ge-mk-h">Cours de l'or
+            {% if ge_gold_status == "live" %}<span class="ge-pill ok">À JOUR</span>{% elif ge_gold_status == "stale" %}<span class="ge-pill warn">NON À JOUR</span>{% else %}<span class="ge-pill bad">INDISPONIBLE</span>{% endif %}
+          </div>
+          {% if ge_gold_oz_usd %}
+          <div class="ge-mk-big">{{ ge_gold_oz_usd|floatformat:2 }} $ <small>/ once</small></div>
+          <div class="ge-mk-line">{{ ge_gold_oz_cfa|floatformat:0 }} F / once · {{ ge_gold_gram_cfa|floatformat:0 }} F / gramme</div>
+          <div class="ge-mk-src">Source : {{ ge_gold_source }} · {% if ge_gold_status == "live" %}mis à jour{% else %}dernier cours réel{% endif %} le {{ ge_gold_ts }}</div>
+          {% else %}
+          <div class="ge-mk-line">Aucune source ne répond pour le moment. Aucun cours n'est affiché plutôt qu'un chiffre inventé.</div>
+          {% endif %}
+        </div>
+        <div class="ge-mk-sec">
+          <div class="ge-mk-h">Taux du jour {% if ge_rates_status == "live" %}<span class="ge-pill ok">À JOUR</span>{% else %}<span class="ge-pill warn">NON À JOUR</span>{% endif %}</div>
+          <div class="ge-mk-line">1 USD = <b>{{ ge_rates.CFA|floatformat:0 }} F CFA</b> · 1 USD = <b>{{ ge_rates.EUR|floatformat:2 }} EUR</b></div>
+          <div class="ge-mk-src">{% if ge_rates_status == "live" %}Source : open.er-api.com · {{ ge_rates_ts }}{% elif ge_rates_status == "stale" %}Dernier taux réel connu{% else %}Taux approximatifs : source injoignable{% endif %}</div>
+        </div>
+        <div class="ge-mk-sec">
+          <div class="ge-mk-h">Convertisseur</div>
+          <div class="ge-mk-conv">
+            <input type="number" id="conv-amt" value="1000" step="any" oninput="geConvert()" aria-label="Montant à convertir">
+            <select id="conv-from" onchange="geConvert()" aria-label="Devise de départ">
+              {% for o in ge_ccy_options %}<option value="{{ o.code }}"{% if o.code == 'USD' %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+            </select>
+            <select id="conv-to" onchange="geConvert()" aria-label="Devise d'arrivée">
+              {% for o in ge_ccy_options %}<option value="{{ o.code }}"{% if o.code == 'XOF' %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div id="conv-res" class="ge-mk-res">—</div>
+        </div>
+        <a class="ge-mk-more" href="{% url 'tab' 'marche-or' %}">Page Marché de l'or →</a>
+      </div>
+    </div>
+    <div class="ge-top-actions">
+      <button type="button" class="ge-top-ic" id="ge-voice-btn" onclick="geVoiceToggle()" title="Assistance vocale"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span id="ge-voice-lbl" class="sr">Voix</span></button>
+      <button type="button" class="ge-top-ic" id="ge-bell-btn" onclick="geBellOpen()" title="Notifications"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="ge-badge" id="ge-bell-badge" style="display:none;">0</span></button>
+      <div id="ge-bell-panel" class="ge-bell-panel">
+        <div class="ge-bell-head">Notifications</div>
+        <div id="ge-bell-list" class="ge-bell-list"><div class="ge-bell-empty">Aucune alerte.</div></div>
+      </div>
+      <button type="button" class="ge-top-ic" onclick="geToggleTheme()" title="Mode jour / nuit"><span id="ge-theme-ic" aria-hidden="true">🌙</span><span id="ge-theme-label" class="sr">Mode Nuit</span></button>
+      <div class="ge-top-user"><b>{{ ge_username }}</b><span>{{ ge_role }}</span></div>
+      <form method="post" action="{% url 'logout' %}" class="ge-top-logout">{% csrf_token %}<button type="submit" class="ge-top-ic" title="Déconnexion" aria-label="Déconnexion"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></button></form>
+    </div>
+  </header>
 
+  <aside class="ge-side" id="ge-sidebar" aria-label="Menu principal">
+    <input type="search" class="ge-side-search" placeholder="Rechercher un module…" aria-label="Rechercher un module" oninput="geNavFilter(this.value)">
+    {% for g in nav_groups %}
+    <div class="ge-side-group">
+      <div class="ge-side-h">{{ g.title }}</div>
+      {% for it in g.items %}
+      <a href="{% if it.slug == 'dashboard' %}{% url 'dashboard' %}{% else %}{% url 'tab' it.slug %}{% endif %}" class="ge-side-link{% if it.slug == current_slug %} active{% endif %}">{{ it.label }}{% if it.badge %} <span class="ge-nav-badge">{{ it.badge }}</span>{% endif %}</a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <div class="ge-side-foot">
+      <button type="button" class="ge-side-old" onclick="geUi('v1')">Revenir à l'ancienne interface</button>
+    </div>
+  </aside>
+  <div class="ge-side-scrim" onclick="geToggleSidebar()"></div>
+{% else %}
   <aside class="ge-sidebar" id="ge-sidebar">
     <div class="ge-sb-logo">
       <img src="{% static 'img/good_engineers_logo.png' %}" alt="GOOD ENGINEERS">
@@ -37,14 +118,19 @@
     </button>
 
     <div class="ge-sb-block">
-      <div class="ge-sb-h">🔄 Taux du jour (live)</div>
+      <div class="ge-sb-h">🔄 Taux du jour{% if ge_rates_status == "live" %} (live){% else %} (non à jour){% endif %}</div>
       <div class="ge-sb-line">1 USD = <b>{{ ge_rates.CFA|floatformat:0 }} CFA</b></div>
       <div class="ge-sb-line">1 USD = <b>{{ ge_rates.EUR|floatformat:2 }} EUR</b></div>
     </div>
     <div class="ge-sb-block">
-      <div class="ge-sb-h">🥇 Prix de l'or (live)</div>
+      <div class="ge-sb-h">🥇 Prix de l'or{% if ge_gold_status == "live" %} (live){% elif ge_gold_status == "stale" %} (non à jour){% endif %}</div>
+      {% if ge_gold_oz_usd %}
       <div class="ge-sb-line"><b>{{ ge_gold_oz_usd|floatformat:2 }} $</b> / once</div>
       <div class="ge-sb-line"><b>{{ ge_gold_oz_cfa|floatformat:0 }} F</b> / once</div>
+      {% if ge_gold_status != "live" %}<div class="ge-sb-line" style="font-size:11px;">Dernier cours réel : {{ ge_gold_ts }}</div>{% endif %}
+      {% else %}
+      <div class="ge-sb-line">Cours indisponible (source injoignable)</div>
+      {% endif %}
     </div>
 
     <div class="ge-sb-block">
@@ -71,7 +157,9 @@
     </div>
   </aside>
 
+{% endif %}
   <div class="ge-main">
+{% if not ge_ui_v2 %}
     <header class="ge-masthead">
       <button type="button" class="ge-burger" onclick="geToggleSidebar()" aria-label="Afficher/masquer le menu" title="Afficher/masquer le menu">☰</button>
       <div class="ge-mast-center">
@@ -80,6 +168,7 @@
         <div class="ge-mast-sub">Système de Gestion Minière &amp; Extraction d'Or</div>
       </div>
       <div class="ge-mast-actions">
+        <button type="button" class="ge-icon-btn" onclick="geUi('v2')" title="Essayer la nouvelle interface">Nouvelle interface</button>
         <button type="button" class="ge-icon-btn" id="ge-voice-btn" onclick="geVoiceToggle()" title="Assistance vocale (notifications parlées)">🔊 <span id="ge-voice-lbl">Voix</span></button>
         <button type="button" class="ge-icon-btn" id="ge-bell-btn" onclick="geBellOpen()" title="Notifications">🔔<span class="ge-badge" id="ge-bell-badge" style="display:none;">0</span></button>
         <div id="ge-bell-panel" class="ge-bell-panel">
@@ -104,6 +193,7 @@
     </nav>
     {% endif %}
 
+{% endif %}
     <main class="ge-content">
       {% block content %}{% endblock %}
     </main>
@@ -170,6 +260,31 @@
     var res = usd * (window.GE_RATES[to] || 1);
     var nf = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: GE_NODEC[to] ? 0 : 2 });
     document.getElementById('conv-res').textContent = nf.format(res) + ' ' + to;
+  }
+  function geUi(v) {
+    document.cookie = 'ge_ui=' + v + '; path=/; max-age=31536000; SameSite=Lax';
+    location.reload();
+  }
+  function geMarketOpen() {
+    var p = document.getElementById('ge-mk-panel'), b = document.getElementById('ge-mk-btn');
+    if (!p) return;
+    var open = p.classList.toggle('open');
+    if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  document.addEventListener('click', function (e) {
+    var p = document.getElementById('ge-mk-panel');
+    if (p && p.classList.contains('open') && !e.target.closest('.ge-mk')) p.classList.remove('open');
+  });
+  function geNavFilter(q) {
+    q = (q || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    document.querySelectorAll('.ge-side-group').forEach(function (g) {
+      var any = false;
+      g.querySelectorAll('.ge-side-link').forEach(function (a) {
+        var t = a.textContent.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        var ok = !q || t.indexOf(q) >= 0; a.style.display = ok ? '' : 'none'; if (ok) any = true;
+      });
+      g.style.display = any ? '' : 'none';
+    });
   }
   function geSubtab(group, idx) {
     var g = document.querySelector('.subtab-group[data-sg="' + group + '"]');

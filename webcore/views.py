@@ -406,11 +406,14 @@ def marche_or_view(request):
     from core.market import get_exchange_rates, get_gold_price
     rates = get_exchange_rates()
     gold = get_gold_price()
-    oz = gold["price_per_ounce_usd"]
-    gram = oz / 31.1035
-    ctx = {"rates": rates, "oz_usd": round(oz, 2), "gram_usd": round(gram, 2),
-           "gram_cfa": round(gram * rates["CFA"], 0), "oz_cfa": round(oz * rates["CFA"], 0),
-           "ts": gold["timestamp"].strftime("%d/%m/%Y %H:%M")}
+    oz = gold.get("price_per_ounce_usd")
+    gram = (oz / 31.1035) if oz else None
+    ctx = {"rates": rates, "has_gold": bool(oz), "status": gold.get("status", "indisponible"),
+           "source": gold.get("source", ""),
+           "oz_usd": round(oz, 2) if oz else None, "gram_usd": round(gram, 2) if gram else None,
+           "gram_cfa": round(gram * rates["CFA"], 0) if gram else None,
+           "oz_cfa": round(oz * rates["CFA"], 0) if oz else None,
+           "ts": gold["timestamp"].strftime("%d/%m/%Y %H:%M") if gold.get("timestamp") else ""}
     return render(request, "marche_or.html", ctx)
 
 
