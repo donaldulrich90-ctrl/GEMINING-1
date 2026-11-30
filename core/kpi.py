@@ -85,8 +85,11 @@ def clear_planned_month(tid, month):
 # ---------------------------------------------------------------------------
 # Calcul
 # ---------------------------------------------------------------------------
-def fleet_kpis(tid, start, end, today=None):
-    """Indicateurs de flotte sur [start, end]. Retourne un dict (flotte + engins)."""
+def fleet_kpis(tid, start, end, today=None, engins=None):
+    """Indicateurs de flotte sur [start, end]. Retourne un dict (flotte + engins).
+
+    engins : liste d'identifiants à retenir (None = tous) — sert au partage
+    d'une partie de la flotte d'un sous-traitant avec une mine donnée."""
     today = today or date.today()
     s, e = _d(start), _d(end)
     if not s or not e or e < s:
@@ -97,6 +100,9 @@ def fleet_kpis(tid, start, end, today=None):
     with get_connection(tid) as conn:
         machines = [dict(r) for r in conn.execute(
             "SELECT id, model, type, status FROM machines ORDER BY id").fetchall()]
+        if engins is not None:
+            _keep = set(engins)
+            machines = [m for m in machines if m["id"] in _keep]
         worked = {}
         prod_entries = {}
         for r in conn.execute(

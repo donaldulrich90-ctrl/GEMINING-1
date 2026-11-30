@@ -29,13 +29,14 @@
       <h3>🏢 Entreprises &amp; abonnements</h3>
       <div style="overflow-x:auto;">
         <table class="ge-table">
-          <thead><tr><th>Identifiant</th><th>Nom</th><th>Type de mine</th><th>Sous-traitant de</th><th>Sous-traitants actifs</th><th>Plan</th><th>Fin abonnement</th><th>RCCM</th><th>Contact</th><th>Comptes</th><th>Statut</th></tr></thead>
+          <thead><tr><th>Identifiant</th><th>Nom</th><th>Type de compte</th><th>Type de mine</th><th>Sous-traitant de</th><th>Sous-traitants actifs</th><th>Plan</th><th>Fin abonnement</th><th>RCCM</th><th>Contact</th><th>Comptes</th><th>Statut</th></tr></thead>
           <tbody>
             {% for t in tenants %}
             <tr>
               <td><strong>{{ t.id }}</strong></td><td>{{ t.name }}</td>
+              <td>{{ t.compte }}</td>
               <td>{% if t.type_mine %}{{ t.type_label }}{% else %}<span style="color:#e06c6c">⚠ Non typé</span>{% endif %}</td>
-              <td>{% if t.parent %}{{ t.parent }} <span style="color:#7d8c9a;font-size:11px">(abonnement parrainé)</span>{% else %}—{% endif %}</td>
+              <td>{% if t.parent %}{{ t.parent }} <span style="color:#7d8c9a;font-size:11px">(abonnement parrainé)</span>{% endif %}{% for m in t.mines_clientes %}{% if t.parent or not forloop.first %}<br>{% endif %}{{ m }} <span style="color:#7d8c9a;font-size:11px">(invité)</span>{% endfor %}{% if not t.parent and not t.mines_clientes %}—{% endif %}</td>
               <td>{% if t.st_used is not None %}{{ t.st_used }} / {% if t.st_max is None %}illimité{% else %}{{ t.st_max }}{% endif %}{% else %}—{% endif %}</td>
               <td>{{ t.plan }}</td><td>{{ t.end }}</td>
               <td>{{ t.rccm }}</td><td>{{ t.email }}</td><td>{{ t.users }}</td>
@@ -48,21 +49,23 @@
     </div>
 
     <div class="content-card">
-      <h3>⚙️ Forfaits &amp; nombre de sous-traitants</h3>
-      <form method="post" class="ge-form" style="max-width:640px;">
+      <h3>⚙️ Forfaits : Pack Mine et Pack Sous-traitant</h3>
+      <form method="post" class="ge-form" style="max-width:760px;">
         {% csrf_token %}<input type="hidden" name="action" value="forfaits"><input type="hidden" name="n_forfaits" value="{{ forfaits|length }}">
         <table class="ge-table">
-          <thead><tr><th>Forfait</th><th>Sous-traitants actifs autorisés</th></tr></thead>
+          <thead><tr><th>Forfait</th><th>Famille</th><th>Sous-traitants actifs autorisés</th></tr></thead>
           <tbody>
             {% for f in forfaits %}
             <tr><td><input type="text" name="plan_{{ forloop.counter0 }}" value="{{ f.plan }}"></td>
-                <td><input type="number" min="-1" step="1" name="quota_{{ forloop.counter0 }}" value="{% if f.quota is not None %}{{ f.quota }}{% endif %}" placeholder="illimité"></td></tr>
+                <td><select name="famille_{{ forloop.counter0 }}"><option value="mine"{% if f.famille == "mine" %} selected{% endif %}>Pack Mine</option><option value="sous_traitant"{% if f.famille == "sous_traitant" %} selected{% endif %}>Pack Sous-traitant</option></select></td>
+                <td>{% if f.famille == "mine" %}<input type="number" min="-1" step="1" name="quota_{{ forloop.counter0 }}" value="{% if f.quota is not None %}{{ f.quota }}{% endif %}" placeholder="illimité">{% else %}<span style="color:#7d8c9a;font-size:12px">sans objet (compte indépendant)</span>{% endif %}</td></tr>
             {% endfor %}
             <tr><td><input type="text" name="plan_{{ forfaits|length }}" placeholder="Nouveau forfait (ex. entreprise)"></td>
-                <td><input type="number" min="-1" step="1" name="quota_{{ forfaits|length }}" placeholder="illimité"></td></tr>
+                <td><select name="famille_{{ forfaits|length }}"><option value="mine">Pack Mine</option><option value="sous_traitant">Pack Sous-traitant</option></select></td>
+                <td><input type="number" min="-1" step="1" name="quota_{{ forfaits|length }}" placeholder="illimité (Pack Mine)"></td></tr>
           </tbody>
         </table>
-        <p style="color:#7d8c9a;font-size:12px">Quota vide = illimité. Videz le nom d'un forfait pour le supprimer (les entreprises qui l'avaient prennent alors le quota le plus restrictif). Une entreprise précise peut avoir son propre quota (« Modifier une entreprise »).</p>
+        <p style="color:#7d8c9a;font-size:12px"><b>Pack Mine</b> : la mine peut créer ses sous-traitants (parrainés, inclus dans son abonnement) et inviter des sous-traitants indépendants ; le quota compte les deux. <b>Pack Sous-traitant</b> : compte indépendant avec son propre abonnement, qui peut être rattaché à une ou plusieurs mines par code d'invitation. Quota vide = illimité. Videz le nom d'un forfait pour le supprimer (les entreprises qui l'avaient prennent alors le quota le plus restrictif). Une entreprise précise peut avoir son propre quota (« Modifier une entreprise »).</p>
         <button class="btn-primary">Enregistrer les forfaits</button>
       </form>
     </div>
@@ -74,7 +77,17 @@
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
           <div><label>Nom de l'entreprise</label><input type="text" name="name" required></div>
           <div><label>Identifiant (vide = auto)</label><input type="text" name="tid" placeholder="ex. vital-mining"></div>
-          <div><label>Plan</label><select name="plan">{% for f in forfaits %}<option{% if f.plan == "standard" %} selected{% endif %}>{{ f.plan }}</option>{% endfor %}</select></div>
+          <div><label>Plan</label><select name="plan">
+            <optgroup label="Pack Mine">{% for f in forfaits_mine %}<option{% if f.plan == "standard" %} selected{% endif %}>{{ f.plan }}</option>{% endfor %}</optgroup>
+            <optgroup label="Pack Sous-traitant">{% for f in forfaits_st %}<option>{{ f.plan }}</option>{% endfor %}</optgroup>
+          </select></div>
+        </div>
+        <div><label>Type de compte <span style="color:#e06c6c">*</span></label>
+          <select name="profil" required>
+            <option value="">— Choisir —</option>
+            <option value="mine">Mine (exploitant) — peut avoir ses sous-traitants</option>
+            <option value="sous_traitant">Sous-traitant indépendant — son propre abonnement</option>
+          </select>
         </div>
         <div><label>Type de mine <span style="color:#e06c6c">*</span> (détermine les onglets visibles)</label>
           <select name="type_mine" required>
@@ -114,8 +127,10 @@
             <option value="">—</option>
             {% for c in mine_type_choices %}<option value="{{ c.value }}">{{ c.label }}</option>{% endfor %}
           </select>
+          <label>Type de compte (laisser « — » pour ne pas changer)</label>
+          <select name="profil"><option value="">—</option><option value="mine">Mine</option><option value="sous_traitant">Sous-traitant indépendant</option></select>
           <div style="display:flex;gap:8px;">
-            <div style="flex:1;"><label>Plan</label><select name="plan"><option value="">—</option>{% for f in forfaits %}<option>{{ f.plan }}</option>{% endfor %}</select></div>
+            <div style="flex:1;"><label>Plan</label><select name="plan"><option value="">—</option><optgroup label="Pack Mine">{% for f in forfaits_mine %}<option>{{ f.plan }}</option>{% endfor %}</optgroup><optgroup label="Pack Sous-traitant">{% for f in forfaits_st %}<option>{{ f.plan }}</option>{% endfor %}</optgroup></select></div>
             <div style="flex:1;"><label>Quota sous-traitants</label><input type="text" name="max_sous_traitants" placeholder="vide = inchangé · auto = selon le plan · -1 = illimité · ou un nombre"></div>
             <div style="flex:1;"><label>Fin abonnement</label><input type="date" name="subscription_end"></div>
           </div>

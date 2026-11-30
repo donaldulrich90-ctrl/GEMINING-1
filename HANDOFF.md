@@ -152,6 +152,13 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 - Calcul : entrée → sortie ≤ 16 h, poste de nuit sur le jour d'arrivée, doublons < 2 min ignorés, sortie manquante = aucune heure comptée. Semaine dimanche → samedi, heures au-delà de 40 h indicatives.
 - **À vérifier au branchement de la première pointeuse** : HTTPS 443 (sinon prévoir dans Coolify une route HTTP sans redirection pour `/iclock/`) ; firmwares récents « PUSH 2.x » (`/iclock/registry`) : l'endpoint répond « OK », à tester sur le modèle réel.
 
+### Packs Mine / Sous-traitant, invitations, multi-mines
+- **Type de compte** choisi par le Gestionnaire à la création (console) : « Mine » ou « Sous-traitant indépendant » (registre `profil`), modifiable dans « Modifier une entreprise ». Un sous-traitant parrainé reste sous-traitant.
+- **Forfaits en deux familles** (`reseau.forfaits(famille)`) : *Pack Mine* (quota de sous-traitants actifs) et *Pack Sous-traitant* (sans quota). Le plan choisi doit appartenir à la famille du type de compte. `sous-traitant parrainé` est réservé.
+- **Invitation par code** (`invitations_st` en réglage plateforme) : la mine crée un code (7 jours, usage unique) dans Réseau ; le sous-traitant indépendant le saisit dans son onglet Réseau (désormais visible pour un sous-traitant : « Mes mines clientes »). Il garde son espace, son historique et son abonnement. Compte dans le quota de la mine.
+- **Plusieurs mines par sous-traitant** : registre `liens` [{parent, actif, engins, depuis}] en plus de `parent_tid` (parrainé). Pour chaque mine, le sous-traitant choisit les engins partagés (None = tous). Partage partiel → la mine reçoit production + heures de ces engins seulement (filtre `engins` dans `production.summary` et `kpi.fleet_kpis`), pas sécurité/explosifs/attachement.
+- Suspension côté mine : parrainé → accès du sous-traitant suspendu ; invité → seule la transmission est suspendue. « Détacher » (mine) / « Quitter » (sous-traitant) pour les invités.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

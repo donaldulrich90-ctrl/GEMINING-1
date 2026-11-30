@@ -1201,6 +1201,9 @@ def console_view(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "create_client":
+            from core import reseau as _rs
+            profil = request.POST.get("profil")
+            plan = (request.POST.get("plan") or "").strip().lower()
             name = (request.POST.get("name") or "").strip()
             adm_u = (request.POST.get("admin_user") or "").strip()
             adm_p = (request.POST.get("admin_pass") or "").strip()
@@ -1209,11 +1212,15 @@ def console_view(request):
                 message = "Nom d'entreprise, identifiant et mot de passe admin requis."
             elif not type_mine:
                 message = "Le type de mine (ciel ouvert, souterraine ou carrière) est obligatoire."
+            elif profil not in ("mine", "sous_traitant"):
+                message = "Le type de compte (mine ou sous-traitant indépendant) est obligatoire."
+            elif _rs.famille_du_plan(plan) != profil:
+                message = "Le forfait « %s » n'appartient pas au %s." % (plan, _rs.FAMILLES[profil])
             elif um.get_user(adm_u):
                 message = "Cet identifiant admin existe déjà."
             else:
                 tid = storage.create_tenant(name, request.POST.get("tid") or None,
-                                            request.POST.get("plan", "standard"),
+                                            plan,
                                             request.POST.get("subscription_end", ""),
                                             type_mine=type_mine,
                                             address=request.POST.get("address", ""),
@@ -1224,13 +1231,17 @@ def console_view(request):
                 if not tid:
                     message = "Identifiant d'entreprise déjà utilisé ou invalide."
                 else:
+                    storage.update_tenant(tid, {"profil": profil})
+                    if profil == "sous_traitant":
+                        storage.save_tenant_json(tid, "finance_mine.json", {"mode": "sous_traitant", "tarifs": []})
                     um.add_user(adm_u, adm_p, "Administrateur", tenant_id=tid)
-                    message = f"Espace client « {tid} » créé — l'admin {adm_u} peut se connecter."
+                    message = f"Espace client « {tid} » créé ({_rs.FAMILLES[profil]}) — l'admin {adm_u} peut se connecter."
                     um = get_user_manager()
         elif action == "forfaits":
             from core import reseau as _rs
             old = [f["plan"] for f in _rs.forfaits()]
-            rows = [{"plan": request.POST.get("plan_%d" % i), "quota": request.POST.get("quota_%d" % i)}
+            rows = [{"plan": request.POST.get("plan_%d" % i), "quota": request.POST.get("quota_%d" % i),
+                     "famille": request.POST.get("famille_%d" % i)}
                     for i in range(int(request.POST.get("n_forfaits") or 0) + 1)]
             ok, message = _rs.save_forfaits(rows)
             if ok:  # forfait renommé : les entreprises qui l'avaient suivent le nouveau nom
@@ -1257,8 +1268,28 @@ def console_view(request):
             _tm = normalize_mine_type(request.POST.get("type_mine"))
             if _tm:
                 _upd["type_mine"] = _tm
-            storage.update_tenant(request.POST.get("tid"), _upd)
-            message = "Fiche entreprise mise à jour."
+            from core import reseau as _rs
+            _t = request.POST.get("tid")
+            _rec = storage.get_tenant_record(_t) or {}
+            _prof = request.POST.get("profil") or ""
+            _cur = storage.tenant_profil(_t)
+            _new_prof = _prof if _prof in ("mine", "sous_traitant") else _cur
+            _plan = (request.POST.get("plan") or "").strip().lower()
+            if _rec.get("parent_tid") and _new_prof != "sous_traitant":
+                message = "Un sous-traitant créé par une mine reste sous-traitant."
+            elif _new_prof == "sous_traitant" and _cur == "mine" and _rs.children(_t):
+                message = "Cette mine a des sous-traitants rattachés : détachez-les avant de la passer en sous-traitant."
+            elif _plan and not _rec.get("parent_tid") and _rs.famille_du_plan(_plan) != _new_prof:
+                message = "Le forfait « %s » n'appartient pas au %s." % (_plan, _rs.FAMILLES[_new_prof])
+            else:
+                if _prof in ("mine", "sous_traitant"):
+                    _upd["profil"] = _prof
+                    if _prof == "sous_traitant":
+                        _fm = storage.load_tenant_json(storage.safe_tenant_id(_t), "finance_mine.json", {}) or {}
+                        _fm["mode"] = "sous_traitant"
+                        storage.save_tenant_json(storage.safe_tenant_id(_t), "finance_mine.json", _fm)
+                storage.update_tenant(_t, _upd)
+                message = "Fiche entreprise mise à jour."
         elif action == "delete":
             if (request.POST.get("confirm") or "").strip() == request.POST.get("tid"):
                 ok, message = storage.delete_tenant_and_data(request.POST.get("tid"), um)
@@ -1285,14 +1316,19 @@ def console_view(request):
                         "type_mine": _tm, "type_label": MINE_TYPE_LABELS.get(_tm, "⚠ Non typé"),
                         "users": counts.get(tid, 0),
                         "parent": reg.get(meta.get("parent_tid") or "", {}).get("name", "") if meta.get("parent_tid") else "",
-                        "st_used": _reseau.usage(tid)[0] if not meta.get("parent_tid") else None,
-                        "st_max": _reseau.usage(tid)[1] if not meta.get("parent_tid") else None})
+                        "profil": storage.tenant_profil(tid),
+                        "compte": ("Sous-traitant parrainé" if meta.get("parent_tid") else
+                                   "Sous-traitant indépendant" if storage.tenant_profil(tid) == "sous_traitant" else "Mine"),
+                        "mines_clientes": [reg.get(l["parent"], {}).get("name", l["parent"]) for l in _reseau.links_of(tid) if l["type"] == "invite"],
+                        "st_used": _reseau.usage(tid)[0] if _reseau.is_mine_account(tid) else None,
+                        "st_max": _reseau.usage(tid)[1] if _reseau.is_mine_account(tid) else None})
     mine_type_choices = [{"value": k, "label": v} for k, v in MINE_TYPE_LABELS.items()]
     ctx = {"message": message, "me": request.ge_user.get("user"), "tenants": tenants,
            "editable": [t for t in tenants if t["id"] != "default"],
            "deletable": [t for t in tenants if t["id"] != "default"],
            "mine_type_choices": mine_type_choices,
-           "forfaits": _reseau.forfaits(),
+           "forfaits": _reseau.forfaits(), "forfaits_mine": _reseau.forfaits("mine"),
+           "forfaits_st": _reseau.forfaits("sous_traitant"),
            "today": date.today().isoformat(), "year_end": date.today().replace(month=12, day=31).isoformat()}
     return render(request, "console.html", ctx)
 
@@ -2279,24 +2315,58 @@ def reseau_view(request):
     is_admin = user.get("role") == "Administrateur" or bool(user.get("permissions", {}).get("can_add_users"))
     message, error = None, None
     month = (request.GET.get("month") or date.today().strftime("%Y-%m"))[:7]
+    est_st = _profil(request) == "sous_traitant"
+    new_code = None
     if request.method == "POST" and is_admin:
         a, P = request.POST.get("action"), request.POST
-        if a == "create":
+        ok, msg = None, None
+        if not est_st and a == "create":
             ok, msg, _t = reseau.create_sous_traitant(
                 tid, get_user_manager(), P.get("name"), P.get("admin_user"), P.get("admin_pass"),
                 P.get("email"), P.get("phone"), P.get("rccm"), P.get("activite"))
-            message, error = (msg, None) if ok else (None, msg)
-        elif a in ("suspend", "reactivate"):
+        elif not est_st and a in ("suspend", "reactivate"):
             ok, msg = reseau.set_active(tid, P.get("child"), a == "reactivate")
+        elif not est_st and a == "invite":
+            ok, msg, new_code = reseau.create_invitation(tid, user.get("user", ""))
+        elif not est_st and a == "revoke":
+            ok, msg = reseau.revoke_invitation(tid, P.get("code"))
+        elif not est_st and a == "detacher":
+            ok, msg = reseau.detacher(tid, P.get("child"))
+        elif est_st and a == "accept":
+            ok, msg = reseau.accept_invitation(tid, P.get("code"))
+        elif est_st and a == "engins":
+            tous = P.get("tous") == "1"
+            ok, msg = reseau.set_engins(tid, P.get("parent"), None if tous else P.getlist("engins"))
+        elif est_st and a == "quitter":
+            ok, msg = reseau.detacher(P.get("parent"), tid)
+        if ok is not None:
             message, error = (msg, None) if ok else (None, msg)
+
+    if est_st:
+        from core.db import get_connection
+        try:
+            with get_connection(tid) as conn:
+                engins = [dict(r) for r in conn.execute("SELECT id, model, type FROM machines ORDER BY id").fetchall()]
+        except Exception:
+            engins = []
+        mines = reseau.mes_mines(tid)
+        for m_ in mines:
+            m_["tous"] = m_["engins"] is None
+            m_["sel"] = set(m_["engins"] or [])
+        ctx = {"message": message, "error": error, "is_admin": is_admin, "est_st": True,
+               "mines": mines, "engins": engins,
+               "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request))}
+        return render(request, "reseau.html", ctx)
+
     rows, tot = reseau.consolidation(tid, month)
     detail = None
     st = request.GET.get("st")
     if st and reseau.is_child(tid, st):
         detail = next((r for r in rows if r["id"] == st), None)
     ctx = {
-        "message": message, "error": error, "is_admin": is_admin, "month": month,
-        "rows": rows, "tot": tot, "detail": detail,
+        "message": message, "error": error, "is_admin": is_admin, "est_st": False, "month": month,
+        "rows": rows, "tot": tot, "detail": detail, "new_code": new_code,
+        "invitations": reseau.list_invitations(tid) if is_admin else [],
         "billing_ok": storage.is_tenant_billing_ok(tid),
         "quota_used": reseau.usage(tid)[0], "quota_max": reseau.usage(tid)[1],
         "plan": storage.get_tenant_record(tid).get("plan") or "standard",
