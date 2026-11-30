@@ -1112,6 +1112,19 @@ def console_view(request):
                     um.add_user(adm_u, adm_p, "Administrateur", tenant_id=tid)
                     message = f"Espace client « {tid} » créé — l'admin {adm_u} peut se connecter."
                     um = get_user_manager()
+        elif action == "forfaits":
+            from core import reseau as _rs
+            old = [f["plan"] for f in _rs.forfaits()]
+            rows = [{"plan": request.POST.get("plan_%d" % i), "quota": request.POST.get("quota_%d" % i)}
+                    for i in range(int(request.POST.get("n_forfaits") or 0) + 1)]
+            ok, message = _rs.save_forfaits(rows)
+            if ok:  # forfait renommé : les entreprises qui l'avaient suivent le nouveau nom
+                for i, old_name in enumerate(old):
+                    new_name = (rows[i]["plan"] or "").strip().lower() if i < len(rows) else ""
+                    if new_name and new_name != old_name:
+                        for _t, _m in storage.get_tenants_registry().items():
+                            if (_m.get("plan") or "").strip().lower() == old_name:
+                                storage.update_tenant(_t, {"plan": new_name})
         elif action == "toggle_active":
             reg = storage.get_tenants_registry()
             t = storage.safe_tenant_id(request.POST.get("tid"))
@@ -1164,6 +1177,7 @@ def console_view(request):
            "editable": [t for t in tenants if t["id"] != "default"],
            "deletable": [t for t in tenants if t["id"] != "default"],
            "mine_type_choices": mine_type_choices,
+           "forfaits": _reseau.forfaits(),
            "today": date.today().isoformat(), "year_end": date.today().replace(month=12, day=31).isoformat()}
     return render(request, "console.html", ctx)
 

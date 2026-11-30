@@ -15,9 +15,46 @@ rien de la mine ni des autres sous-traitants.
 """
 from . import storage
 
-# Nombre de sous-traitants ACTIFS par forfait (None = illimité). Ajustable par
-# entreprise par le Gestionnaire (champ « max_sous_traitants » du registre).
+# Forfaits et nombre de sous-traitants ACTIFS par forfait (None = illimité).
+# Valeurs par défaut ; le Gestionnaire les paramètre dans la console
+# (réglage plateforme « forfaits ») et peut ajuster une entreprise précise
+# (champ « max_sous_traitants » du registre).
 QUOTA_PAR_PLAN = {"free": 1, "standard": 3, "premium": None}
+
+
+def forfaits():
+    """Liste ordonnée [{"plan", "quota"}] (quota None = illimité)."""
+    cfg = storage.get_platform_setting("forfaits")
+    if isinstance(cfg, list) and cfg:
+        out = []
+        for f in cfg:
+            if isinstance(f, dict) and str(f.get("plan") or "").strip():
+                q = f.get("quota")
+                out.append({"plan": str(f["plan"]).strip().lower()[:30],
+                            "quota": None if q in (None, "") or (isinstance(q, (int, float)) and q < 0) else int(q)})
+        if out:
+            return out
+    return [{"plan": k, "quota": v} for k, v in QUOTA_PAR_PLAN.items()]
+
+
+def save_forfaits(rows):
+    """rows : [{"plan": nom, "quota": texte}] — vide ou -1 = illimité ; plan vide = supprimé."""
+    out, seen = [], set()
+    for r in rows:
+        name = str(r.get("plan") or "").strip().lower()[:30]
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        q = str(r.get("quota") if r.get("quota") is not None else "").strip()
+        try:
+            qv = None if q == "" or int(float(q)) < 0 else int(float(q))
+        except ValueError:
+            return False, "Quota invalide pour le forfait « %s » : un nombre, ou vide pour illimité." % name
+        out.append({"plan": name, "quota": qv})
+    if not out:
+        return False, "Il faut au moins un forfait."
+    storage.set_platform_setting("forfaits", out)
+    return True, "Forfaits enregistrés."
 
 
 def quota(parent_tid):
@@ -30,7 +67,13 @@ def quota(parent_tid):
             return None if n < 0 else n
         except (TypeError, ValueError):
             pass
-    return QUOTA_PAR_PLAN.get((rec.get("plan") or "standard").strip().lower(), QUOTA_PAR_PLAN["standard"])
+    plan = (rec.get("plan") or "standard").strip().lower()
+    table = {f["plan"]: f["quota"] for f in forfaits()}
+    if plan in table:
+        return table[plan]
+    # Forfait inconnu (supprimé ou ancien) : le plus restrictif des forfaits définis.
+    limits = [q for q in table.values() if q is not None]
+    return min(limits) if limits else None
 
 
 def usage(parent_tid):
