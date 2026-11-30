@@ -17,12 +17,28 @@
   <p>KPI temps réel • {{ today_str }}</p>
 </div>
 
+{% if mtd %}
+<div class="content-card" style="margin-bottom:14px">
+  <h3 style="margin-top:0">📅 Mois en cours ({{ mtd.mois }}) — calculé sur les saisies</h3>
+  <div class="kpi-grid" style="margin-top:6px">
+    <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🔧 Disponibilité mécanique</div><div class="kpi-val">{% if mtd.dispo is not None %}{{ mtd.dispo }} %{% else %}—{% endif %}</div><div class="kpi-sub">{{ mtd.engins_planifies }} engin(s) planifié(s){% if mtd.mois_sans_plan %} · liste non définie : toute la flotte{% endif %}</div></div>
+    <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⚙️ UoA</div><div class="kpi-val">{% if mtd.uoa is not None %}{{ mtd.uoa }} %{% else %}—{% endif %}</div><div class="kpi-sub">{{ mtd.marche|floatformat:0 }} h de marche · EU {% if mtd.eu is not None %}{{ mtd.eu }} %{% else %}—{% endif %}</div></div>
+    {% if mtd.prod_source == "voyages" %}
+    <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⛏ Minerai / stérile</div><div class="kpi-val">{{ mtd.minerai|floatformat:0 }} t</div><div class="kpi-sub">stérile {{ mtd.sterile|floatformat:0 }} t · ratio {% if mtd.ratio is not None %}{{ mtd.ratio }}{% else %}—{% endif %}{% if mtd.onces is not None %} · {{ mtd.onces|floatformat:0 }} oz contenues{% endif %}</div></div>
+    {% else %}
+    <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⛏ Production saisie</div><div class="kpi-val">{{ mtd.total|floatformat:0 }} t</div><div class="kpi-sub">⚠ saisies par engin : pelle + camion comptés deux fois — utilisez l'onglet Production</div></div>
+    {% endif %}
+    <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🛠 Pannes du mois</div><div class="kpi-val">{{ mtd.n_pannes }}</div><div class="kpi-sub">MTBF {% if mtd.mtbf is not None %}{{ mtd.mtbf }} h{% else %}—{% endif %} · MTTR {% if mtd.mttr is not None %}{{ mtd.mttr }} h{% else %}—{% endif %}</div></div>
+  </div>
+</div>
+{% endif %}
+
 {% with k=kpi %}
 <div class="kpi-grid">
   <div class="dashboard-kpi {% if k.disponibilite >= 70 or k.total_machines == 0 %}kpi-border-success{% else %}kpi-border-warning{% endif %}">
     <div class="kpi-lab">🚛 Flotte active</div>
     <div class="kpi-val">{{ k.machines_actives }} / {{ k.total_machines }}</div>
-    <div class="kpi-sub">Disponibilité <span class="status-active">{{ k.disponibilite }}%</span>{% if k.idle_count %} • Arrêt {{ k.idle_count }}{% endif %}</div>
+    <div class="kpi-sub">État actuel : <span class="status-active">{{ k.disponibilite }}%</span> des engins au statut « Active »{% if k.idle_count %} • Arrêt {{ k.idle_count }}{% endif %}</div>
   </div>
 
   <div class="dashboard-kpi {% if k.machines_pannes > 0 %}kpi-border-danger{% else %}kpi-border-muted{% endif %}">
@@ -32,9 +48,9 @@
   </div>
 
   <div class="dashboard-kpi kpi-border-accent">
-    <div class="kpi-lab">⛏ Production cumulée</div>
+    <div class="kpi-lab">⛏ Production cumulée (fiches engins)</div>
     <div class="kpi-val">{{ k.production_totale }} t</div>
-    <div class="kpi-sub">🔄 {{ k.cycles_totaux }} cycles • Shift {{ k.heures_jour }} h</div>
+    <div class="kpi-sub">🔄 {{ k.cycles_totaux }} cycles • compteurs depuis la mise en service</div>
   </div>
 
   <div class="dashboard-kpi kpi-border-accent">

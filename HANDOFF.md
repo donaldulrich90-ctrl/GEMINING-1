@@ -91,6 +91,13 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - Option : compter chaque chargement validé (onglet Validation) comme un voyage (désactivée par défaut, pour éviter le double comptage).
   - **Planification** : le réel vient désormais des voyages (sinon des saisies par engin, avec avertissement de double comptage). Corrige aussi un bug : `get_connection` était appelé sans `with`, le réel était toujours vide.
 
+- **Modèle de temps & indicateurs flotte** (`core/kpi.py`, onglet « 🔄 CYCLES » devenu « Performance de la flotte », bloc « Mois en cours » du Dashboard) :
+  - Calcul sur les **saisies datées** uniquement : heures de marche (`manual_entries`), arrêts (`shift_incidents`), tonnes (voyages, sinon saisies par engin).
+  - Calendrier = 24 h × jours planifiés − pannes/arrêts non programmés − maintenance programmée = disponible − attentes − non justifié = marche.
+  - Dispo méca = disponible ÷ calendrier ; **UoA = marche ÷ disponible** ; EU = marche ÷ calendrier ; MTBF / MTTR ; t/h par engin.
+  - **Engins planifiés par mois** (`engins_planifies.json`, formulaire dans Performance). Mois sans liste ⇒ toute la flotte, signalé. Les heures d'engins non planifiés sont affichées « hors plan » et exclues de l'UoA.
+  - Le Dashboard n'appelle plus « disponibilité » la part d'engins au statut Active : c'est l'« état actuel ».
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)
