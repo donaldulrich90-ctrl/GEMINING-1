@@ -530,6 +530,96 @@ def rh_view(request):
 
 
 # ---------------------------------------------------------------------------
+# POINTAGE — empreinte digitale (pointeuses ZKTeco, protocole ADMS)
+# ---------------------------------------------------------------------------
+def pointage_view(request):
+    import csv
+    from datetime import datetime as _dtm
+    from django.http import HttpResponse as _Http
+    from core import pointage as pt
+    from core.staff import StaffManager, SHIFTS
+    tid = _tenant(request)
+    user = request.ge_user
+    who = user.get("user", "")
+    perms = user.get("permissions", {}) or {}
+    can_edit = perms.get("can_modify_data", False) is not False
+    is_admin = bool(perms.get("admin")) or user.get("role") == "Administrateur"
+    sm = StaffManager(tid)
+    message = error = None
+    today = date.today()
+
+    def _d(v, default):
+        try:
+            return _dtm.strptime(v, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return default
+
+    if request.method == "POST" and can_edit:
+        action = request.POST.get("action")
+        if action == "add_device" and is_admin:
+            ok, msg = pt.add_device(tid, request.POST.get("sn"), request.POST.get("nom", ""), who)
+            message, error = (msg, None) if ok else (None, msg)
+        elif action == "remove_device" and is_admin:
+            pt.remove_device(tid, request.POST.get("sn", "")); message = "Pointeuse retirée (ses pointages déjà reçus sont conservés)."
+        elif action == "set_pin":
+            ok, msg = sm.set_pin(request.POST.get("matricule"), request.POST.get("pin"))
+            message, error = (msg, None) if ok else (None, msg)
+        elif action == "manuel":
+            ok, msg = pt.add_manual(tid, request.POST.get("pin", ""), request.POST.get("horodatage", ""),
+                                    request.POST.get("statut", "255"), request.POST.get("motif", ""), who)
+            message, error = (msg, None) if ok else (None, msg)
+        elif action == "config" and is_admin:
+            cfg = pt.load_config(tid)
+            cfg["horaires"] = {s: (request.POST.get("h_" + s) or "").strip() for s in SHIFTS if (request.POST.get("h_" + s) or "").strip()}
+            try:
+                cfg["tolerance_min"] = max(0, int(request.POST.get("tolerance_min") or 0))
+            except ValueError:
+                pass
+            pt.save_config(tid, cfg); message = "Horaires enregistrés."
+        sm = StaffManager(tid)
+
+    jour = _d(request.GET.get("jour"), today)
+    du = _d(request.GET.get("du"), pt.week_start(today))
+    au = _d(request.GET.get("au"), today)
+    if au < du:
+        du, au = au, du
+    cfg = pt.load_config(tid)
+    staff = sm.get_active_staff()
+    rows, inconnus = pt.journee(tid, staff, jour, cfg)
+    rec = pt.recap(tid, staff, du, au)
+
+    if request.GET.get("export") == "csv":
+        resp = _Http(content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="pointage_{du}_{au}.csv"'
+        resp.write("\ufeff")
+        w = csv.writer(resp, delimiter=";")
+        w.writerow(["Matricule", "Nom", "Poste", "N° pointeuse", "Jours pointés", "Heures", "Pointages incomplets", "Heures au-delà de 40 h/sem."])
+        for r in rec:
+            w.writerow([r["emp"].matricule, r["emp"].name, r["emp"].role, r["pin"], r["jours"],
+                        str(r["heures"]).replace(".", ","), r["incomplets"], str(r["au_dela"]).replace(".", ",")])
+        return resp
+
+    devices = pt.list_devices(tid)
+    kpi = {
+        "presents": sum(1 for r in rows if r["statut"] == "Présent"),
+        "pointes": sum(1 for r in rows if r["n"]),
+        "non_pointes": sum(1 for r in rows if not r["n"]),
+        "incomplets": sum(1 for r in rows if r["statut"] == "Pointage incomplet"),
+        "retards": sum(1 for r in rows if r["retard"]),
+        "actifs": len(staff),
+    }
+    ctx = {
+        "message": message, "error": error, "can_edit": can_edit, "is_admin": is_admin,
+        "rows": rows, "inconnus": inconnus, "rec": rec, "kpi": kpi, "devices": devices,
+        "jour": jour.strftime("%Y-%m-%d"), "is_today": jour == today, "du": du.strftime("%Y-%m-%d"), "au": au.strftime("%Y-%m-%d"),
+        "staff": staff, "shifts": SHIFTS, "cfg": cfg, "has_horaires": bool(cfg.get("horaires")),
+        "host": request.get_host().split(":")[0], "now_local": _dtm.now().strftime("%Y-%m-%dT%H:%M"),
+        "staff_pins": [{"e": e, "pin": (e.pin or pt.default_pin(e.matricule)), "explicite": bool(e.pin)} for e in staff],
+    }
+    return render(request, "pointage.html", ctx)
+
+
+# ---------------------------------------------------------------------------
 # STOCK — pièces de rechange
 # ---------------------------------------------------------------------------
 def stock_view(request):
@@ -2239,6 +2329,7 @@ _VIEW_BY_SLUG = {
     "messagerie": messagerie_view,
     "validation": validation_view,
     "rh": rh_view,
+    "pointage": pointage_view,
     "marche-or": marche_or_view,
     "admin": admin_view,
 }

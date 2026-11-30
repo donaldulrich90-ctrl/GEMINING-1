@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Pointage — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>Pointage par empreinte digitale</h1>
+  <p>Pointeuses ZKTeco reliées à la plateforme · arrivées, départs, heures, retards · les empreintes restent dans la pointeuse</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+{% if not devices %}
+<div class="content-card" style="border-color:rgba(245,184,0,.5)">
+  <h3>Aucune pointeuse reliée pour le moment</h3>
+  <p style="color:var(--ge-muted)">Déclarez votre pointeuse plus bas (section « Pointeuses »), puis réglez-la pour qu'elle envoie ses pointages à la plateforme. Les pointages saisis à la main restent possibles.</p>
+</div>
+{% endif %}
+
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <label style="color:var(--ge-muted);font-size:13px">Jour</label>
+  <input type="date" name="jour" value="{{ jour }}" onchange="this.form.submit()" style="background:var(--ge-bg);border:1px solid var(--ge-border);border-radius:8px;padding:8px 10px;color:var(--ge-text)">
+  <input type="hidden" name="du" value="{{ du }}"><input type="hidden" name="au" value="{{ au }}">
+</form>
+
+<div class="kpi-grid">
+  {% if is_today %}<div class="dashboard-kpi kpi-border-success"><div class="kpi-lab">Présents maintenant</div><div class="kpi-val">{{ kpi.presents }}</div><div class="kpi-sub">entrée pointée, pas encore de sortie</div></div>{% endif %}
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">Ont pointé</div><div class="kpi-val">{{ kpi.pointes }} / {{ kpi.actifs }}</div><div class="kpi-sub">employés actifs</div></div>
+  <div class="dashboard-kpi {% if kpi.non_pointes %}kpi-border-danger{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">{% if is_today %}Pas encore pointé{% else %}Absents (aucun pointage){% endif %}</div><div class="kpi-val">{{ kpi.non_pointes }}</div><div class="kpi-sub">employés actifs</div></div>
+  <div class="dashboard-kpi {% if kpi.incomplets %}kpi-border-danger{% else %}kpi-border-muted{% endif %}"><div class="kpi-lab">Pointages incomplets</div><div class="kpi-val">{{ kpi.incomplets }}</div><div class="kpi-sub">entrée ou sortie manquante</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">Retards</div><div class="kpi-val">{% if has_horaires %}{{ kpi.retards }}{% else %}—{% endif %}</div><div class="kpi-sub">{% if has_horaires %}au-delà de la tolérance de {{ cfg.tolerance_min }} min{% else %}horaires non renseignés{% endif %}</div></div>
+</div>
+
+<div class="content-card">
+  <h3>Feuille de présence du {{ jour }}</h3>
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Employé</th><th>Poste</th><th>N° pointeuse</th><th>Arrivée</th><th>Départ</th><th style="text-align:right">Heures</th><th>Statut</th>{% if has_horaires %}<th>Retard</th>{% endif %}<th>Mode</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr{% if r.statut == "Absent" or r.statut == "Pointage incomplet" %} style="background:rgba(224,108,108,.10)"{% endif %}>
+      <td><strong>{{ r.emp.name }}</strong><br><span style="color:var(--ge-muted);font-size:12px">{{ r.emp.matricule }} · {{ r.emp.shift_type }}</span></td>
+      <td>{{ r.emp.role }}</td>
+      <td>{{ r.pin|default:"—" }}</td>
+      <td>{% if r.debut %}{{ r.debut|time:"H:i" }}{% if r.debut|date:"Y-m-d" != jour %} <span style="color:var(--ge-muted);font-size:11px">({{ r.debut|date:"d/m" }})</span>{% endif %}{% else %}—{% endif %}</td>
+      <td>{% if r.fin %}{{ r.fin|time:"H:i" }}{% if r.fin|date:"Y-m-d" != jour %} <span style="color:var(--ge-muted);font-size:11px">({{ r.fin|date:"d/m" }})</span>{% endif %}{% else %}—{% endif %}</td>
+      <td style="text-align:right">{% if r.heures is not None %}{{ r.heures|floatformat:2 }} h{% else %}—{% endif %}</td>
+      <td>{{ r.statut }}{% if r.manuel %} <span class="ge-pill warn" title="Contient un pointage saisi à la main">MANUEL</span>{% endif %}</td>
+      {% if has_horaires %}<td>{% if r.retard %}<span style="color:#e06c6c;font-weight:700">{{ r.retard }} min</span>{% elif r.retard == 0 %}à l'heure{% else %}—{% endif %}</td>{% endif %}
+      <td>{{ r.verif|default:"—" }}</td>
+    </tr>
+    {% empty %}<tr><td colspan="9" style="color:var(--ge-muted)">Aucun employé actif. Ajoutez le personnel dans l'onglet RH.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p style="color:var(--ge-muted);font-size:12px;margin-top:8px">Un poste de nuit qui passe minuit est compté sur le jour de l'arrivée. Une sortie manquante n'est jamais devinée : aucune heure n'est comptée tant qu'elle n'est pas corrigée.</p>
+</div>
+
+{% if inconnus %}
+<div class="content-card" style="border-color:rgba(255,107,0,.5)">
+  <h3>Pointages non rattachés à un employé ({{ jour }})</h3>
+  <p style="color:var(--ge-muted)">Ces numéros ont pointé mais ne correspondent à aucun employé actif. Donnez ce numéro à l'employé concerné dans « Numéros pointeuse » ci-dessous.</p>
+  <table class="ge-table">
+    <thead><tr><th>N° pointeuse</th><th>Nom enregistré sur la pointeuse</th><th style="text-align:right">Pointages</th><th>Premier</th><th>Dernier</th></tr></thead>
+    <tbody>{% for i in inconnus %}<tr><td><strong>{{ i.pin }}</strong></td><td>{{ i.nom|default:"—" }}</td><td style="text-align:right">{{ i.n }}</td><td>{{ i.premier }}</td><td>{{ i.dernier }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>Récapitulatif de la période</h3>
+  <form method="get" style="margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <input type="hidden" name="jour" value="{{ jour }}">
+    <label style="color:var(--ge-muted);font-size:13px">Du</label><input type="date" name="du" value="{{ du }}" style="background:var(--ge-bg);border:1px solid var(--ge-border);border-radius:8px;padding:7px 9px;color:var(--ge-text)">
+    <label style="color:var(--ge-muted);font-size:13px">au</label><input type="date" name="au" value="{{ au }}" style="background:var(--ge-bg);border:1px solid var(--ge-border);border-radius:8px;padding:7px 9px;color:var(--ge-text)">
+    <button type="submit" class="btn-primary">Afficher</button>
+    <a class="btn-primary" style="text-decoration:none" href="?jour={{ jour }}&du={{ du }}&au={{ au }}&export=csv">Exporter (CSV)</a>
+  </form>
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Employé</th><th>N° pointeuse</th><th style="text-align:right">Jours pointés</th><th style="text-align:right">Heures</th><th style="text-align:right">Incomplets</th><th style="text-align:right">Au-delà de 40 h / semaine</th></tr></thead>
+    <tbody>{% for r in rec %}<tr><td><strong>{{ r.emp.name }}</strong> <span style="color:var(--ge-muted);font-size:12px">{{ r.emp.matricule }}</span></td><td>{{ r.pin|default:"—" }}</td><td style="text-align:right">{{ r.jours }}</td><td style="text-align:right">{{ r.heures|floatformat:2 }} h</td><td style="text-align:right">{% if r.incomplets %}<span style="color:#e06c6c">{{ r.incomplets }}</span>{% else %}0{% endif %}</td><td style="text-align:right">{% if r.au_dela %}{{ r.au_dela|floatformat:2 }} h{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p style="color:var(--ge-muted);font-size:12px;margin-top:8px">Semaines du dimanche au samedi. Les heures au-delà de 40 h sont indicatives (base des heures supplémentaires) ; seules les sessions complètes (entrée + sortie) sont comptées.</p>
+</div>
+
+{% if can_edit %}
+<div class="actions-grid">
+  <div class="content-card">
+    <h3>Corriger un pointage (saisie manuelle)</h3>
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="manuel">
+      <label>Employé</label>
+      <select name="pin" required>{% for s in staff_pins %}<option value="{{ s.pin }}">{{ s.e.name }} — n° {{ s.pin|default:"?" }}</option>{% endfor %}</select>
+      <label>Date et heure</label><input type="datetime-local" name="horodatage" value="{{ now_local }}" required>
+      <label>Type</label>
+      <select name="statut"><option value="0">Entrée</option><option value="1">Sortie</option></select>
+      <label>Motif (obligatoire)</label><input type="text" name="motif" required placeholder="Ex. sortie oubliée, pointeuse en panne…">
+      <button type="submit" class="btn-primary">Enregistrer</button>
+    </form>
+    <p style="color:var(--ge-muted);font-size:12px">Chaque correction est marquée « MANUEL » avec votre nom et le motif.</p>
+  </div>
+
+  <div class="content-card">
+    <h3>Numéros pointeuse des employés</h3>
+    <p style="color:var(--ge-muted);font-size:12px">Le numéro est celui saisi pour la personne sur la pointeuse (« ID utilisateur »). Par défaut : le nombre du matricule (MAT-1001 → 1001).</p>
+    <div style="max-height:360px;overflow-y:auto">
+    <table class="ge-table">
+      <thead><tr><th>Employé</th><th>N°</th><th></th></tr></thead>
+      <tbody>{% for s in staff_pins %}<tr>
+        <td>{{ s.e.name }} <span style="color:var(--ge-muted);font-size:12px">{{ s.e.matricule }}</span></td>
+        <td colspan="2"><form method="post" style="display:flex;gap:6px;margin:0">{% csrf_token %}<input type="hidden" name="action" value="set_pin"><input type="hidden" name="matricule" value="{{ s.e.matricule }}"><input type="text" inputmode="numeric" name="pin" value="{% if s.explicite %}{{ s.pin }}{% endif %}" placeholder="{{ s.pin }}" style="width:90px;background:var(--ge-bg);border:1px solid var(--ge-border);border-radius:6px;padding:6px;color:var(--ge-text)"><button type="submit" class="btn-primary" style="padding:6px 10px">OK</button></form></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="content-card">
+  <h3>Pointeuses</h3>
+  <table class="ge-table">
+    <thead><tr><th>Nom / emplacement</th><th>N° de série</th><th>État</th><th>Dernière connexion</th><th style="text-align:right">Pointages reçus</th>{% if is_admin %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for d in devices %}<tr>
+      <td><strong>{{ d.nom|default:"—" }}</strong></td><td>{{ d.sn }}</td>
+      <td>{% if d.en_ligne %}<span class="ge-pill ok">EN LIGNE</span>{% elif d.derniere_connexion %}<span class="ge-pill warn">HORS LIGNE</span>{% else %}<span class="ge-pill bad">JAMAIS CONNECTÉE</span>{% endif %}</td>
+      <td>{{ d.derniere_connexion|default:"—" }}</td><td style="text-align:right">{{ d.nb_recus }}</td>
+      {% if is_admin %}<td><form method="post" style="margin:0" onsubmit="return confirm('Retirer cette pointeuse ? Les pointages déjà reçus sont conservés.')">{% csrf_token %}<input type="hidden" name="action" value="remove_device"><input type="hidden" name="sn" value="{{ d.sn }}"><button type="submit" class="ge-logout" style="padding:5px 10px">Retirer</button></form></td>{% endif %}
+    </tr>{% empty %}<tr><td colspan="6" style="color:var(--ge-muted)">Aucune pointeuse déclarée.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+
+  {% if is_admin %}
+  <div class="actions-grid" style="margin-top:12px">
+    <form method="post" class="ge-form">
+      {% csrf_token %}<input type="hidden" name="action" value="add_device">
+      <h4 style="margin:0 0 6px">Déclarer une pointeuse</h4>
+      <label>Numéro de série (SN) *</label><input type="text" name="sn" required placeholder="Étiquette au dos, ou Menu › Infos système">
+      <label>Nom / emplacement</label><input type="text" name="nom" placeholder="Ex. Entrée base vie, Atelier, Fosse Nord">
+      <button type="submit" class="btn-primary">Déclarer</button>
+      <p style="color:var(--ge-muted);font-size:12px">Si la pointeuse a déjà envoyé des pointages avant d'être déclarée, ils sont importés automatiquement.</p>
+    </form>
+    <div>
+      <h4 style="margin:0 0 6px">Régler la pointeuse (à faire une fois)</h4>
+      <ol style="color:var(--ge-muted);font-size:13px;line-height:1.6;padding-left:18px;margin:0">
+        <li>Menu › <b>COMM.</b> › <b>Paramètres serveur cloud</b> (ou « ADMS »).</li>
+        <li><b>Adresse du serveur</b> : <code>{{ host }}</code> · <b>Activer nom de domaine</b> : Oui.</li>
+        <li><b>Port</b> : 443 avec <b>HTTPS</b> activé (sinon 80, voir l'administrateur de la plateforme).</li>
+        <li>Mettre la pointeuse à l'heure du site, puis la redémarrer.</li>
+        <li>Enregistrer chaque employé sur la pointeuse avec son <b>ID utilisateur</b> = son numéro pointeuse (tableau ci-dessus), puis ses empreintes.</li>
+      </ol>
+      <p style="color:var(--ge-muted);font-size:12px">La pointeuse garde les pointages en mémoire pendant les coupures de réseau et les envoie au retour de la connexion. Les empreintes ne quittent jamais l'appareil.</p>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{% if is_admin %}
+<div class="content-card">
+  <h3>Horaires de prise de poste (pour les retards)</h3>
+  <form method="post" class="ge-form">
+    {% csrf_token %}<input type="hidden" name="action" value="config">
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">
+      {% for s in shifts %}<div><label>Poste « {{ s }} »</label><input type="time" name="h_{{ s }}" value="{% for k, v in cfg.horaires.items %}{% if k == s %}{{ v }}{% endif %}{% endfor %}"></div>{% endfor %}
+      <div><label>Tolérance (min)</label><input type="number" min="0" step="1" name="tolerance_min" value="{{ cfg.tolerance_min }}"></div>
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:8px">Enregistrer</button>
+    <p style="color:var(--ge-muted);font-size:12px">Laissez vide un type de poste pour ne pas calculer de retard sur ce poste.</p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

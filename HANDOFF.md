@@ -143,6 +143,15 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 - **Cours de l'or : plus jamais de valeur inventée.** L'ancienne source (`api.metals.live`) ne répondait plus et l'app affichait 2000 $ codé en dur marqué « live ». Désormais : sources `gold-api.com` puis `goldprice.org` ; dernier cours réel mémorisé (`platform setting market_gold_last`) affiché « NON À JOUR » avec sa date ; sinon « INDISPONIBLE ». Taux de change : statut live / stale / fallback affiché.
 - Prochaine étape après validation : passer v2 par défaut, tableau de bord 3 niveaux, mode Saisie de poste, rapports.
 
+### Pointage par empreinte digitale (pointeuses ZKTeco)
+- Onglet **Pointage** (`app/pointage/`, perm `rh`, menu Ressources) : feuille de présence du jour (arrivée, départ, heures, statut, retard, mode de vérification), pointages non rattachés, récapitulatif de période + export CSV, corrections manuelles tracées (motif + auteur), numéros pointeuse des employés, déclaration des pointeuses, horaires de prise de poste.
+- **Protocole ADMS / PUSH** : `webcore/iclock_views.py`, URL `/iclock/cdata`, `/iclock/getrequest`, `/iclock/devicecmd` (public, sans CSRF, `_PUBLIC_PREFIXES` += `/iclock/`). La pointeuse s'identifie par son SN.
+- Registre plateforme `DATA_ROOT/pointeuses.db` (devices SN → tenant, pointeuses inconnues, pointages en attente). Pointeuse non déclarée : pointages gardés en attente puis importés à la déclaration. Un SN ne peut appartenir qu'à une entreprise.
+- Données entreprise : tables `pointages` (UNIQUE sn+pin+horodatage) et `pointeuse_users` (noms seulement). **Aucun gabarit d'empreinte n'est stocké** (lignes « FP » ignorées).
+- Employé ↔ PIN : champ `pin` de l'employé (staff.json), sinon nombre du matricule (MAT-1001 → 1001).
+- Calcul : entrée → sortie ≤ 16 h, poste de nuit sur le jour d'arrivée, doublons < 2 min ignorés, sortie manquante = aucune heure comptée. Semaine dimanche → samedi, heures au-delà de 40 h indicatives.
+- **À vérifier au branchement de la première pointeuse** : HTTPS 443 (sinon prévoir dans Coolify une route HTTP sans redirection pour `/iclock/`) ; firmwares récents « PUSH 2.x » (`/iclock/registry`) : l'endpoint répond « OK », à tester sur le modèle réel.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

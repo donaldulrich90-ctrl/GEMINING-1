@@ -1,8 +1,8 @@
-from django.urls import path
+from django.urls import path, re_path
 from django.views.generic import RedirectView
 
 from webcore import views
-from webcore import ge_sso_views, ge_service_views
+from webcore import ge_sso_views, ge_service_views, iclock_views
 
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="dashboard", permanent=False)),
@@ -19,6 +19,7 @@ urlpatterns = [
     path("api/service/enterprise/", ge_service_views.create_enterprise, name="svc_create_enterprise"),
     path("api/service/user/", ge_service_views.create_user, name="svc_create_user"),
     path("console/", views.console_view, name="console"),
+    re_path(r"^iclock/(?P<action>cdata|getrequest|devicecmd|ping|registry|push|querydata)(?:\.aspx)?/?$", iclock_views.iclock, name="iclock"),
     path("assistant/ask/", views.assistant_ask, name="assistant_ask"),
     path("assistant/teach/", views.assistant_teach, name="assistant_teach"),
     path("notifications/", views.notifications_view, name="notifications"),
