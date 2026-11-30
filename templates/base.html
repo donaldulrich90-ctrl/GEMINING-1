@@ -84,6 +84,7 @@
   </header>
 
   <aside class="ge-side" id="ge-sidebar" aria-label="Menu principal">
+    <div class="ge-side-company">{% if ge_tenant_logo_url %}<img src="{{ ge_tenant_logo_url }}" alt="">{% endif %}<b>{{ ge_tenant_name }}</b><span>{{ ge_username }} · {{ ge_role }}</span></div>
     <input type="search" class="ge-side-search" placeholder="Rechercher un module…" aria-label="Rechercher un module" oninput="geNavFilter(this.value)">
     {% for g in nav_groups %}
     <div class="ge-side-group">

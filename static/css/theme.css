@@ -487,3 +487,12 @@ h1, h2, h3, h4 { font-family: 'Oswald', 'Montserrat', sans-serif; font-weight: 7
   .ge-top, .ge-side, .ge-side-scrim { display: none !important; }
   .ge-app.ge-v2 { display: block; }
 }
+.ge-mk-chip, .ge-mk-chip span { white-space: nowrap; }
+.ge-side-company { display: none; }
+@media (max-width: 480px) {
+  .ge-top-company { display: none; }
+  .ge-side-company { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 10px; border-bottom: 1px solid var(--ge-border); }
+  .ge-side-company img { height: 28px; max-width: 80px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; margin-bottom: 4px; }
+  .ge-side-company b { color: var(--ge-text); font-size: 15px; }
+  .ge-side-company span { color: var(--ge-muted); font-size: 12px; }
+}
