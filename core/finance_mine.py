@@ -90,7 +90,10 @@ def load_config(tid):
         if isinstance(t, dict) and t.get("base") in BASES and _num(t.get("prix"), 0) is not None:
             tarifs.append({"id": _txt(t.get("id"), 20) or uuid.uuid4().hex[:8], "libelle": _txt(t.get("libelle"), 80),
                            "base": t["base"], "prix": _num(t.get("prix"), 0), "client": _txt(t.get("client"), 80)})
-    return {"mode": c.get("mode") if c.get("mode") in MODES else "", "tarifs": tarifs}
+    mode = c.get("mode") if c.get("mode") in MODES else ""
+    if not mode and storage.get_tenant_record(tid).get("profil") == "sous_traitant":
+        mode = "sous_traitant"  # sous-traitant rattaché à une mine
+    return {"mode": mode, "tarifs": tarifs}
 
 
 def save_config(tid, cfg):

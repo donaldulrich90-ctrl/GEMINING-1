@@ -17,7 +17,8 @@ def navigation(request):
         return {}
     _tid = getattr(request, "ge_tenant", "default")
     _mine = storage.tenant_mine_type(_tid if _tid != "__platform__" else "default")
-    tabs = authorized_tabs(user, _mine)
+    _prof = storage.tenant_profil(_tid) if _tid not in ("__platform__",) else "mine"
+    tabs = authorized_tabs(user, _mine, _prof)
     current_slug = request.resolver_match.kwargs.get("slug") if request.resolver_match else None
     if request.resolver_match and request.resolver_match.url_name == "dashboard":
         current_slug = "dashboard"
