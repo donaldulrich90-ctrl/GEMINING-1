@@ -121,6 +121,13 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 - **Sécurité** (`core/securite.py`, onglet SST enrichi) : événements classés (décès, LTI, RWI, MTI, premiers soins, presqu'accident, dégât matériel, environnement) avec cause, action corrective, responsable, échéance, clôture ; heures travaillées par mois ; **LTIFR / TRIFR / taux de gravité** (mois et 12 mois glissants), jours sans LTI ; **permis de travail** (types, validité, clôture / annulation, alerte permis expiré non clos). Tables `evenements_securite`, `heures_travaillees`, `permis_travail`.
 - **Registre des explosifs** (`core/explosifs.py`, onglet « 🧨 EXPLOSIFS », permission sst, tous types de mine) : réceptions, sorties (rattachées à un tir), retours, destructions, ajustements ; stock et solde courant ; seuils d'alerte ; refus d'une sortie au-delà du stock ; pas de suppression (registre réglementaire, correction par mouvement inverse). Tirs : consommé (sorties − retours) contre charge prévue, facteur de poudre kg/BCM, détonateurs. Tables `explosifs_mouvements`, `tirs`.
 
+- **Réseau mine ↔ sous-traitants** (`core/reseau.py`, onglet « 🤝 RÉSEAU ») :
+  - Profil d'entreprise `storage.tenant_profil()` : « mine » ou « sous_traitant » (registre `profil`, sinon mode Rentabilité). En sous-traitant, les onglets Usine et Réseau sont masqués (`HIDDEN_FOR_SOUS_TRAITANT`), ainsi que teneur / onces / tonnes traitées du plan mensuel.
+  - Une mine (admin) crée l'espace d'un sous-traitant + son compte administrateur : registre `parent_tid`, `profil=sous_traitant`, `sponsored=True`, même type de mine ; mode Rentabilité « sous-traitant » par défaut.
+  - **Abonnement parrainé** : `is_tenant_billing_ok(sous-traitant)` = rattachement actif ET abonnement de la mine valide. La mine peut suspendre / réactiver l'accès.
+  - La mine reçoit en lecture seule, par mois : production (minerai, stérile, voyages, jour par jour), heures, dispo, UoA, pannes, sécurité (LTI, jours sans LTI, permis expirés), explosifs consommés, attachement (tarifs du sous-traitant × quantités réelles). Une mine ne voit que ses sous-traitants ; un sous-traitant ne voit rien d'autre que ses données.
+  - Dashboard : bandeau « Sous-traitant de … » ou nombre de sous-traitants ; console Gestionnaire : colonne « Sous-traitant de ».
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)

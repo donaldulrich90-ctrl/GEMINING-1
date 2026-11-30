@@ -17,6 +17,11 @@
   <p>KPI temps réel • {{ today_str }}</p>
 </div>
 
+{% if reseau_info.parent_name %}
+<div class="content-card" style="margin-bottom:14px;border-color:rgba(245,184,0,.4)">🤝 Sous-traitant de <strong>{{ reseau_info.parent_name }}</strong> : vos saisies (production, heures, sécurité, explosifs, attachement) lui sont transmises directement. Vous ne voyez que vos propres données.</div>
+{% elif reseau_info.nb_st %}
+<div class="content-card" style="margin-bottom:14px">🤝 {{ reseau_info.nb_st }} sous-traitant(s) rattaché(s) : leurs données sont dans l'onglet <a href="{% url 'tab' 'reseau' %}" style="color:var(--ge-gold)">Réseau</a>.</div>
+{% endif %}
 {% if mtd %}
 <div class="content-card" style="margin-bottom:14px">
   <h3 style="margin-top:0">📅 Mois en cours ({{ mtd.mois }}) — calculé sur les saisies</h3>

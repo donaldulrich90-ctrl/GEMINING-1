@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Réseau sous-traitants — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>🤝 Réseau — mes sous-traitants</h1>
+  <p>Créez l'espace de vos sous-traitants : ils saisissent leurs données une seule fois, vous les recevez ici directement (production, heures, sécurité, explosifs, attachement)</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+{% if not billing_ok %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ Votre abonnement est expiré : les espaces de vos sous-traitants sont bloqués aussi. Contactez GOOD ENGINEERS pour le renouveler.</div>{% endif %}
+
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center">
+  <label style="color:#9fb0c0;font-size:13px">Mois</label>
+  <input type="month" name="month" value="{{ month }}" onchange="this.form.submit()"
+         style="background:#0f1a24;border:1px solid #2a3a4a;border-radius:8px;padding:8px 10px;color:#e8eef4">
+  <span style="color:#7d8c9a;font-size:12px">{{ rows|length }} sous-traitant(s) rattaché(s){% if sub_end %} · abonnement valable jusqu'au {{ sub_end }}{% endif %}</span>
+</form>
+
+<div class="kpi-grid">
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⛏ Minerai (sous-traitants)</div><div class="kpi-val">{{ tot.minerai|floatformat:0 }}</div><div class="kpi-sub">t · stérile {{ tot.sterile|floatformat:0 }} t · ratio {% if tot.ratio is not None %}{{ tot.ratio }}{% else %}—{% endif %}</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🚚 Voyages</div><div class="kpi-val">{{ tot.voyages|floatformat:0 }}</div><div class="kpi-sub">{{ tot.marche|floatformat:0 }} h de marche</div></div>
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">🧾 Attachements du mois</div><div class="kpi-val">{{ tot.ca|floatformat:0 }}</div><div class="kpi-sub">FCFA à payer (quantités réelles × tarifs saisis par chaque sous-traitant)</div></div>
+  <div class="dashboard-kpi {% if tot.lti %}kpi-border-danger{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">🛡 Accidents avec arrêt (mois)</div><div class="kpi-val">{{ tot.lti }}</div><div class="kpi-sub">{{ tot.kg|floatformat:0 }} kg d'explosif consommés</div></div>
+</div>
+
+<div class="content-card">
+  <h3>📋 Sous-traitants — {{ month }}</h3>
+  {% if rows %}
+  <div style="overflow-x:auto">
+  <table class="ge-table">
+    <thead><tr><th>Sous-traitant</th><th>Activité</th><th style="text-align:right">Minerai (t)</th><th style="text-align:right">Stérile (t)</th><th style="text-align:right">Voyages</th><th style="text-align:right">Marche (h)</th><th style="text-align:right">Dispo</th><th style="text-align:right">UoA</th><th style="text-align:right">Pannes</th><th style="text-align:right">LTI / jours sans LTI</th><th style="text-align:right">Explosif (kg)</th><th style="text-align:right">Attachement (FCFA)</th><th>Accès</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr{% if not r.active %} style="opacity:.55"{% endif %}>
+        <td><a href="?month={{ month }}&st={{ r.id }}" style="color:var(--ge-gold)"><strong>{{ r.name }}</strong></a><br><span style="color:#7d8c9a;font-size:11px">{{ r.id }}</span></td>
+        <td>{{ r.activite|default:"—" }}</td>
+        <td style="text-align:right">{{ r.minerai|floatformat:0 }}</td><td style="text-align:right">{{ r.sterile|floatformat:0 }}</td><td style="text-align:right">{{ r.voyages|floatformat:0 }}</td>
+        <td style="text-align:right">{{ r.marche|floatformat:0 }}</td>
+        <td style="text-align:right">{% if r.dispo is not None %}{{ r.dispo }} %{% else %}—{% endif %}</td><td style="text-align:right">{% if r.uoa is not None %}{{ r.uoa }} %{% else %}—{% endif %}</td>
+        <td style="text-align:right">{{ r.pannes|default:0 }}</td>
+        <td style="text-align:right{% if r.securite.lti_mois %};color:#e06c6c{% endif %}">{{ r.securite.lti_mois|default:0 }} / {% if r.securite.jours_sans_lti is not None %}{{ r.securite.jours_sans_lti }} j{% else %}—{% endif %}{% if r.securite.permis_expires %}<br><span style="color:#e06c6c;font-size:11px">{{ r.securite.permis_expires }} permis expiré(s)</span>{% endif %}</td>
+        <td style="text-align:right">{{ r.explosifs.kg|default:0|floatformat:0 }}</td>
+        <td style="text-align:right"><strong>{{ r.attachement.ca|default:0|floatformat:0 }}</strong></td>
+        <td>{% if r.active %}<span style="color:#5cc28a">actif</span>{% else %}<span style="color:#e06c6c">suspendu</span>{% endif %}
+          {% if is_admin %}<form method="post" style="margin-top:4px" onsubmit="return confirm('Confirmer ?')">{% csrf_token %}<input type="hidden" name="child" value="{{ r.id }}">{% if r.active %}<input type="hidden" name="action" value="suspend"><button type="submit" style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px;padding:0">Suspendre</button>{% else %}<input type="hidden" name="action" value="reactivate"><button type="submit" style="background:none;border:none;color:#5cc28a;cursor:pointer;font-size:12px;padding:0">Réactiver</button>{% endif %}</form>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Données saisies par chaque sous-traitant dans son propre espace, transmises ici en lecture seule. Cliquez sur un nom pour le détail jour par jour et l'attachement.</p>
+  {% else %}<p style="color:#7d8c9a">Aucun sous-traitant rattaché pour l'instant.{% if is_admin %} Créez le premier ci-dessous.{% endif %}</p>{% endif %}
+</div>
+
+{% if detail %}
+<div class="content-card" style="border-color:rgba(245,184,0,.4)">
+  <h3>🔎 {{ detail.name }} — {{ month }}</h3>
+  <div class="actions-grid">
+    <div>
+      <h4 style="margin:6px 0">Production par jour</h4>
+      {% if detail.par_jour %}
+      <table class="ge-table">
+        <thead><tr><th>Date</th><th style="text-align:right">Voyages</th><th style="text-align:right">Minerai (t)</th><th style="text-align:right">Stérile (t)</th></tr></thead>
+        <tbody>{% for d in detail.par_jour %}<tr><td>{{ d.cle }}</td><td style="text-align:right">{{ d.voyages|floatformat:0 }}</td><td style="text-align:right">{{ d.minerai|floatformat:0 }}</td><td style="text-align:right">{{ d.sterile|floatformat:0 }}</td></tr>{% endfor %}</tbody>
+      </table>
+      {% else %}<p style="color:#7d8c9a">Aucun voyage saisi ce mois.</p>{% endif %}
+    </div>
+    <div>
+      <h4 style="margin:6px 0">Attachement (tarifs du sous-traitant)</h4>
+      {% if detail.attachement.lignes %}
+      <table class="ge-table">
+        <thead><tr><th>Prestation</th><th style="text-align:right">Quantité</th><th style="text-align:right">Prix</th><th style="text-align:right">Montant (FCFA)</th></tr></thead>
+        <tbody>{% for l in detail.attachement.lignes %}<tr><td>{{ l.libelle }}<br><span style="color:#7d8c9a;font-size:11px">{{ l.base_label }}</span></td><td style="text-align:right">{% if l.quantite is not None %}{{ l.quantite|floatformat:1 }}{% else %}non mesurée{% endif %}</td><td style="text-align:right">{{ l.prix|floatformat:0 }}</td><td style="text-align:right"><strong>{% if l.montant is not None %}{{ l.montant|floatformat:0 }}{% else %}—{% endif %}</strong></td></tr>{% endfor %}
+          <tr style="border-top:2px solid #2a3a4a"><td colspan="3"><strong>Total</strong></td><td style="text-align:right"><strong>{{ detail.attachement.ca|floatformat:0 }}</strong></td></tr></tbody>
+      </table>
+      <p style="color:#7d8c9a;font-size:12px">Les tarifs sont ceux saisis par le sous-traitant : vérifiez qu'ils correspondent au contrat.</p>
+      {% else %}<p style="color:#7d8c9a">Le sous-traitant n'a pas encore saisi ses tarifs.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if is_admin %}
+<div class="content-card">
+  <h3>➕ Rattacher un nouveau sous-traitant</h3>
+  <form method="post" class="ge-form" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px;align-items:end">
+    {% csrf_token %}<input type="hidden" name="action" value="create">
+    <div><label>Nom de l'entreprise *</label><input type="text" name="name" required></div>
+    <div><label>Activité</label><input type="text" name="activite" placeholder="Chargement-transport, forage-minage…"></div>
+    <div><label>RCCM</label><input type="text" name="rccm"></div>
+    <div><label>E-mail</label><input type="email" name="email"></div>
+    <div><label>Téléphone</label><input type="text" name="phone"></div>
+    <div><label>Identifiant de son administrateur *</label><input type="text" name="admin_user" required autocomplete="off"></div>
+    <div><label>Mot de passe initial * (6 car. min.)</label><input type="password" name="admin_pass" required minlength="6" autocomplete="new-password"></div>
+    <div><button type="submit" class="btn-primary">Créer l'espace du sous-traitant</button></div>
+  </form>
+  <p style="color:#7d8c9a;font-size:12px;margin-top:8px">Le sous-traitant reçoit un espace complet à son nom (engins, saisies, comptes de ses équipes), au même type de mine que vous. Son abonnement est inclus dans le vôtre : il reste actif tant que votre abonnement l'est et que vous ne le suspendez pas. Transmettez-lui l'identifiant et le mot de passe : il pourra le changer et créer ses propres utilisateurs dans son onglet Admin.</p>
+</div>
+{% endif %}
+{% endblock %}

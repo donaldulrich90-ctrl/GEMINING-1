@@ -139,7 +139,21 @@ def dashboard_view(request):
     except Exception:
         mtd = None
 
+    _parent = storage.tenant_parent(tenant_id)
+    reseau_info = None
+    if _parent:
+        reseau_info = {"parent_name": storage.tenant_name(_parent)}
+    else:
+        try:
+            from core.reseau import children as _children
+            _ch = _children(tenant_id)
+            if _ch:
+                reseau_info = {"nb_st": len(_ch)}
+        except Exception:
+            reseau_info = None
+
     context = {
+        "reseau_info": reseau_info,
         "mtd": mtd,
         "today_str": date.today().strftime("%d/%m/%Y"),
         "kpi": {
@@ -168,6 +182,11 @@ def _tenant(request):
 def _mine_type(request):
     """Type de mine de l'entreprise courante (pour le cloisonnement des onglets)."""
     return storage.tenant_mine_type(_tenant(request))
+
+
+def _profil(request):
+    """Profil de l'entreprise courante : « mine » ou « sous_traitant »."""
+    return storage.tenant_profil(_tenant(request))
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +246,7 @@ def cycles_view(request):
                           for m in manager.machines],
         "bar_json": mark_safe(json.dumps({"ids": [r["id"] for r in top], "values": [r["uoa"] for r in top]})),
         "op_perf": op_perf,
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "cycles.html", ctx)
 
@@ -1133,7 +1152,8 @@ def console_view(request):
                         "end": meta.get("subscription_end", "") or "—", "active": meta.get("active", True),
                         "rccm": meta.get("rccm", "") or "—", "email": meta.get("email", "") or meta.get("phone", "") or "—",
                         "type_mine": _tm, "type_label": MINE_TYPE_LABELS.get(_tm, "⚠ Non typé"),
-                        "users": counts.get(tid, 0)})
+                        "users": counts.get(tid, 0),
+                        "parent": reg.get(meta.get("parent_tid") or "", {}).get("name", "") if meta.get("parent_tid") else ""})
     mine_type_choices = [{"value": k, "label": v} for k, v in MINE_TYPE_LABELS.items()]
     ctx = {"message": message, "me": request.ge_user.get("user"), "tenants": tenants,
            "editable": [t for t in tenants if t["id"] != "default"],
@@ -1329,7 +1349,9 @@ def planification_view(request):
         "actuals_source": actuals_source,
         "pm_month": pm_month,
         "pm_fields": [{"key": k, "label": l, "unit": u, "value": v if v is not None else ""}
-                      for (k, l, u), v in ((f, pm.get_plan(tid, pm_month)[f[0]]) for f in pm.FIELDS)],
+                      for (k, l, u), v in ((f, pm.get_plan(tid, pm_month)[f[0]]) for f in pm.FIELDS)
+                      if not (_profil(request) == "sous_traitant" and k in ("teneur", "traite_t"))],
+        "pm_sous_traitant": _profil(request) == "sous_traitant",
         "pm_note": pm.get_plan(tid, pm_month)["note"],
         "pm": pm.suivi(tid, pm_month),
         "pm_machines": [{"id": m.id, "type": m.type, "model": m.model,
@@ -1791,7 +1813,7 @@ def souterrain_view(request):
         "methodes": ug.METHODES, "statuts": ug.STATUTS,
         "chantiers": chantiers, "abattage": abattage[:80],
         "sums": sums, "month": month, "today": date.today().isoformat(),
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "exploitation_souterraine.html", ctx)
 
@@ -1863,7 +1885,7 @@ def carriere_view(request):
         "concassage": car.load_concassage(tid)[:60],
         "ventes": car.load_ventes(tid)[:80],
         "sums": sums, "month": month, "today": date.today().isoformat(),
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "carriere.html", ctx)
 
@@ -1963,7 +1985,7 @@ def production_view(request):
         "materiaux": cfg["materiaux"], "classes": [(c, prod.CLASSE_LABELS[c]) for c in prod.CLASSES],
         "provenances": cfg["provenances"], "destinations": cfg["destinations"],
         "facteurs_rows": facteurs_rows, "voyages_depuis_validation": cfg["voyages_depuis_validation"],
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "production.html", ctx)
 
@@ -2007,7 +2029,7 @@ def usine_view(request):
         "message": message, "error": error, "can_edit": can_edit, "month": month,
         "start": start, "end": end, "today": date.today().isoformat(), "s": syn,
         "plan_traite": plan.get("traite_t"), "postes": usine.POSTES,
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "usine.html", ctx)
 
@@ -2066,7 +2088,7 @@ def rentabilite_view(request):
         "modes": list(fm.MODES.items()), "categories": fm.CATEGORIES, "bases": list(fm.BASES.items()),
         "tarifs": fm.load_config(tid)["tarifs"], "today": date.today().isoformat(),
         "taux_indicatif": round(get_exchange_rates().get("CFA") or 0, 2),
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "rentabilite.html", ctx)
 
@@ -2107,9 +2129,47 @@ def explosifs_view(request):
         "today": date.today().isoformat(), "produits": cfg["produits"], "stocks": ex.stocks(tid, cfg),
         "registre": ex.registre(tid, cfg, start, end), "tirs": tirs_rows, "tirs_recent": tirs_recent,
         "tirs_tot": tirs_tot, "types_mvt": [(k, v[0]) for k, v in ex.MOUVEMENTS.items()],
-        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request)),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
     }
     return render(request, "explosifs.html", ctx)
+
+
+# ---------------------------------------------------------------------------
+# RÉSEAU — la mine rattache ses sous-traitants et reçoit leurs données
+# ---------------------------------------------------------------------------
+def reseau_view(request):
+    from core import reseau
+    from core.auth import get_user_manager
+    tid = _tenant(request)
+    user = request.ge_user
+    is_admin = user.get("role") == "Administrateur" or bool(user.get("permissions", {}).get("can_add_users"))
+    message, error = None, None
+    month = (request.GET.get("month") or date.today().strftime("%Y-%m"))[:7]
+    if request.method == "POST" and is_admin:
+        a, P = request.POST.get("action"), request.POST
+        if a == "create":
+            ok, msg, _t = reseau.create_sous_traitant(
+                tid, get_user_manager(), P.get("name"), P.get("admin_user"), P.get("admin_pass"),
+                P.get("email"), P.get("phone"), P.get("rccm"), P.get("activite"))
+            message, error = (msg, None) if ok else (None, msg)
+        elif a in ("suspend", "reactivate"):
+            if reseau.set_active(tid, P.get("child"), a == "reactivate"):
+                message = "Accès du sous-traitant %s." % ("réactivé" if a == "reactivate" else "suspendu")
+            else:
+                error = "Ce sous-traitant n'est pas rattaché à votre entreprise."
+    rows, tot = reseau.consolidation(tid, month)
+    detail = None
+    st = request.GET.get("st")
+    if st and reseau.is_child(tid, st):
+        detail = next((r for r in rows if r["id"] == st), None)
+    ctx = {
+        "message": message, "error": error, "is_admin": is_admin, "month": month,
+        "rows": rows, "tot": tot, "detail": detail,
+        "billing_ok": storage.is_tenant_billing_ok(tid),
+        "sub_end": storage.get_tenant_record(tid).get("subscription_end") or "",
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
+    }
+    return render(request, "reseau.html", ctx)
 
 
 _VIEW_BY_SLUG = {
@@ -2127,6 +2187,7 @@ _VIEW_BY_SLUG = {
     "finance": finance_view,
     "rentabilite": rentabilite_view,
     "soustraitants": soustraitants_view,
+    "reseau": reseau_view,
     "carte": carte_view,
     "ingenierie": ingenierie_view,
     "sst": sst_view,
@@ -2142,7 +2203,7 @@ _VIEW_BY_SLUG = {
 def tab_view(request, slug):
     user = request.ge_user
     tab = TAB_BY_SLUG.get(slug)
-    if not tab or not can_access(user, slug, _mine_type(request)):
+    if not tab or not can_access(user, slug, _mine_type(request), _profil(request)):
         return _forbidden(request, slug)
     view = _VIEW_BY_SLUG.get(slug)
     if view:
@@ -2152,5 +2213,5 @@ def tab_view(request, slug):
 
 def _forbidden(request, slug):
     user = getattr(request, "ge_user", None)
-    tabs = authorized_tabs(user, _mine_type(request)) if user else []
+    tabs = authorized_tabs(user, _mine_type(request), _profil(request)) if user else []
     return render(request, "forbidden.html", {"slug": slug, "nav_tabs": tabs}, status=403)

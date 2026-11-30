@@ -23,6 +23,7 @@ TABS = [
     ("FINANCE",              "💰 FINANCE",     "finance",              "finance"),
     ("RENTABILITÉ",          "💹 RENTABILITÉ", "finance",              "rentabilite"),
     ("SOUS-TRAITANTS",       "⚒ S-TRAIT.",     "finance",              "soustraitants"),
+    ("RÉSEAU",               "🤝 RÉSEAU",      "dashboard",            "reseau"),
     ("RH",                   "👥 RH",          "rh",                   "rh"),
     ("ADMIN",                "⚙️ ADMIN",       "admin",                "admin"),
     ("DONNÉES INGÉNIERIE",   "📐 ING.",        "donnees_ingenierie",   "ingenierie"),
@@ -67,7 +68,11 @@ def normalize_mine_type(t):
     return t if t in MINE_TYPES else ""
 
 
-def authorized_tabs(user: dict, mine_type=None):
+# Onglets sans objet pour une entreprise sous-traitante (pas d'usine, pas de réseau).
+HIDDEN_FOR_SOUS_TRAITANT = {"usine", "reseau"}
+
+
+def authorized_tabs(user: dict, mine_type=None, profil=None):
     """Liste ordonnée des onglets visibles pour ce compte.
 
     mine_type : type de mine de l'entreprise. Si fourni, les onglets réservés
@@ -86,6 +91,8 @@ def authorized_tabs(user: dict, mine_type=None):
         req_type = TYPE_SPECIFIC_SLUGS.get(slug)
         if req_type and mt and mt not in (req_type if isinstance(req_type, tuple) else (req_type,)):
             continue  # onglet d'un autre type de mine -> masqué
+        if profil == "sous_traitant" and slug in HIDDEN_FOR_SOUS_TRAITANT:
+            continue  # sous-traitant : ni usine ni réseau
         if key == "MARCHÉ OR":
             result.append(TAB_BY_KEY[key])          # toujours visible (hors opérateur)
         elif perm and perms.get(perm):
@@ -95,8 +102,8 @@ def authorized_tabs(user: dict, mine_type=None):
     return result
 
 
-def can_access(user: dict, slug: str, mine_type=None) -> bool:
+def can_access(user: dict, slug: str, mine_type=None, profil=None) -> bool:
     tab = TAB_BY_SLUG.get(slug)
     if not tab:
         return False
-    return any(t["slug"] == slug for t in authorized_tabs(user, mine_type))
+    return any(t["slug"] == slug for t in authorized_tabs(user, mine_type, profil))

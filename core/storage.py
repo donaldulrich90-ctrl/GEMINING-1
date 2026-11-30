@@ -252,8 +252,28 @@ def delete_tenant_and_data(tenant_id: str, user_mgr) -> tuple:
     return True, f"Entreprise « {tid} » supprimée ; {removed} compte(s) retiré(s)."
 
 
-def is_tenant_billing_ok(tenant_id: str) -> bool:
-    """Compte actif et abonnement non expiré (défaut = actif)."""
+def tenant_profil(tenant_id: str) -> str:
+    """Profil de l'entreprise : « mine » (exploitant / donneur d'ordre) ou « sous_traitant ».
+
+    Priorité au profil du registre (sous-traitant rattaché à une mine) ; à défaut,
+    le mode choisi dans l'onglet Rentabilité ; sinon « mine »."""
+    rec = get_tenant_record(tenant_id)
+    if rec.get("profil") in ("mine", "sous_traitant"):
+        return rec["profil"]
+    fm = load_tenant_json(safe_tenant_id(tenant_id), "finance_mine.json", {}) or {}
+    return "sous_traitant" if fm.get("mode") == "sous_traitant" else "mine"
+
+
+def tenant_parent(tenant_id: str) -> str:
+    """Identifiant de la mine (donneur d'ordre) à laquelle le sous-traitant est rattaché, ou ''."""
+    return safe_tenant_id(get_tenant_record(tenant_id).get("parent_tid")) if get_tenant_record(tenant_id).get("parent_tid") else ""
+
+
+def is_tenant_billing_ok(tenant_id: str, _depth: int = 0) -> bool:
+    """Compte actif et abonnement non expiré (défaut = actif).
+
+    Sous-traitant rattaché et parrainé : l'abonnement est porté par la mine — il est
+    valide tant que le rattachement est actif ET que l'abonnement de la mine l'est."""
     tid = safe_tenant_id(tenant_id)
     if tid == "default":
         return True
@@ -262,6 +282,8 @@ def is_tenant_billing_ok(tenant_id: str) -> bool:
         return True  # tenant inconnu → tolérant (comme l'ancienne app)
     if rec.get("active") is False:
         return False
+    if rec.get("sponsored") and rec.get("parent_tid") and _depth == 0:
+        return is_tenant_billing_ok(rec["parent_tid"], _depth=1)
     end = str(rec.get("subscription_end") or "").strip()
     if end:
         try:
