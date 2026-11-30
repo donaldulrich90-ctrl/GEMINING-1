@@ -98,6 +98,12 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - **Engins planifiés par mois** (`engins_planifies.json`, formulaire dans Performance). Mois sans liste ⇒ toute la flotte, signalé. Les heures d'engins non planifiés sont affichées « hors plan » et exclues de l'UoA.
   - Le Dashboard n'appelle plus « disponibilité » la part d'engins au statut Active : c'est l'« état actuel ».
 
+- **Plan mensuel & suivi réel / plan** (`core/plan_mensuel.py`, haut de l'onglet « 🗓️ PLAN. ») :
+  - Un plan par mois (`plan_mensuel.json`) : minerai, stérile, teneur, tonnes traitées, heures de marche, dispo et UoA cibles ; total, ratio et onces contenues calculés.
+  - Engins planifiés du mois saisis au même endroit (même fichier que l'onglet Performance).
+  - Suivi : réel (voyages + modèle de temps) contre plan à date (linéaire), projection fin de mois, semaines dimanche → samedi coupées au mois (semaine en cours au prorata des jours écoulés).
+  - L'ancien plan en tonnes totales reste en dessous (« Plan long terme »).
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)
