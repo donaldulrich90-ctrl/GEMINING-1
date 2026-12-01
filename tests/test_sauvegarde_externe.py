@@ -37,7 +37,7 @@ assert open(os.path.join(d, "vide2"), "rb").read() == b""
 # Configuration
 for k in list(os.environ):
     if k.startswith("GE_BACKUP"): del os.environ[k]
-ok, manque = ext.etat_config(); assert not ok and len(manque) == 5
+ok, manque = ext.etat_config(); assert not ok and len(manque) == 2 and "Dropbox" in manque[0], manque
 os.environ.update({"GE_BACKUP_S3_ENDPOINT": "https://s3.eu-central-003.backblazeb2.com", "GE_BACKUP_S3_BUCKET": "b",
                    "GE_BACKUP_S3_KEY_ID": "k", "GE_BACKUP_S3_SECRET": "s", "GE_BACKUP_PASSPHRASE": "courte"})
 assert not ext.etat_config()[0]                      # phrase trop courte : pas d'envoi en clair

@@ -1,5 +1,5 @@
-"""Copie des sauvegardes HORS du serveur : chiffrées, puis envoyées vers un stockage
-compatible S3 (Backblaze B2, Cloudflare R2, Wasabi, AWS S3…).
+"""Copie des sauvegardes HORS du serveur : chiffrées, puis envoyées vers Dropbox
+(voir core/dropbox_dest.py) ou un stockage compatible S3 (Backblaze B2, R2, Wasabi…).
 
 Configuration par variables d'environnement (Coolify › gemining › Environment
 Variables) — jamais dans le dépôt :
@@ -119,12 +119,32 @@ def config():
             "region": region, "prefix": prefix, "garder": garder}
 
 
+def _s3_complet(c):
+    return all(c[k] for k in ("endpoint", "bucket", "key_id", "secret"))
+
+
+def destination():
+    """« s3 », « dropbox » ou None (S3 prioritaire si les deux sont configurés)."""
+    c = config()
+    if _s3_complet(c):
+        return "s3"
+    from . import dropbox_dest
+    if dropbox_dest.connected():
+        return "dropbox"
+    return None
+
+
 def etat_config():
     """(configuré ?, liste des éléments manquants) — sans jamais exposer de secret."""
     c = config()
-    manque = [label for key, label in (("endpoint", "GE_BACKUP_S3_ENDPOINT"), ("bucket", "GE_BACKUP_S3_BUCKET"),
-                                       ("key_id", "GE_BACKUP_S3_KEY_ID"), ("secret", "GE_BACKUP_S3_SECRET"))
-              if not c[key]]
+    manque = []
+    if destination() is None:
+        from . import dropbox_dest
+        if dropbox_dest.configured():
+            manque.append("cliquer sur « Connecter Dropbox »")
+        else:
+            manque.append("une destination : Dropbox (GE_DROPBOX_APP_KEY et GE_DROPBOX_APP_SECRET, puis « Connecter Dropbox ») "
+                          "ou un stockage S3 (GE_BACKUP_S3_ENDPOINT, GE_BACKUP_S3_BUCKET, GE_BACKUP_S3_KEY_ID, GE_BACKUP_S3_SECRET)")
     if len(c["passphrase"]) < 16:
         manque.append("GE_BACKUP_PASSPHRASE (16 caractères minimum)")
     return not manque, manque
@@ -145,22 +165,28 @@ def envoyer(archive_path):
     if not ok:
         return False, "Envoi externe non configuré (manque : %s)." % ", ".join(manque)
     c = config()
+    dest = destination()
     enc = archive_path + ".gebk"
     try:
         encrypt_file(archive_path, enc, c["passphrase"])
-        cli = _client(c)
-        key = c["prefix"] + os.path.basename(enc)
-        cli.upload_file(enc, c["bucket"], key)
-        # Vérification : l'objet existe et a la bonne taille
-        head = cli.head_object(Bucket=c["bucket"], Key=key)
-        if int(head.get("ContentLength", -1)) != os.path.getsize(enc):
-            return False, "Envoi incomplet : taille différente sur le stockage externe."
-        supprimes = _purger(cli, c)
-        msg = "Envoyée hors serveur (%s, chiffrée)." % key
+        if dest == "dropbox":
+            from . import dropbox_dest
+            chemin = dropbox_dest.upload(enc)
+            supprimes = dropbox_dest.purge(c["garder"])
+            msg = "Envoyée sur Dropbox (Applications › … › %s, chiffrée)." % chemin
+        else:
+            cli = _client(c)
+            key = c["prefix"] + os.path.basename(enc)
+            cli.upload_file(enc, c["bucket"], key)
+            head = cli.head_object(Bucket=c["bucket"], Key=key)
+            if int(head.get("ContentLength", -1)) != os.path.getsize(enc):
+                return False, "Envoi incomplet : taille différente sur le stockage externe."
+            supprimes = _purger(cli, c)
+            msg = "Envoyée hors serveur (%s, chiffrée)." % key
         if supprimes:
             msg += " %d ancienne(s) copie(s) de plus de %d jours supprimée(s)." % (supprimes, c["garder"])
         return True, msg
-    except Exception as e:  # réseau, droits, bucket…
+    except Exception as e:  # réseau, droits, jeton…
         return False, "Échec de l'envoi externe : %s" % (str(e)[:300] or type(e).__name__)
     finally:
         if os.path.exists(enc):

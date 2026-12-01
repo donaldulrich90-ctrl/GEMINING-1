@@ -1196,11 +1196,15 @@ def console_view(request):
     if request.ge_user.get("role") != "Gestionnaire":
         return _forbidden(request, "console")
     um = get_user_manager()
-    message = None
+    message = request.session.pop("console_flash", None)
 
     if request.method == "POST":
         action = request.POST.get("action")
-        if action == "create_client":
+        if action == "dropbox_deconnecter":
+            from core import dropbox_dest as _dbx
+            _dbx.disconnect()
+            message = "Dropbox déconnecté : les sauvegardes ne sont plus envoyées sur Dropbox."
+        elif action == "create_client":
             from core import reseau as _rs
             profil = request.POST.get("profil")
             plan = (request.POST.get("plan") or "").strip().lower()
@@ -1337,9 +1341,44 @@ def console_view(request):
            "sauvegardes": __import__("core.sauvegarde", fromlist=["x"]).list_backups(),
            "sauvegarde_info": __import__("core.sauvegarde", fromlist=["x"]).last_info(),
            "externe_ok": __import__("core.sauvegarde_externe", fromlist=["x"]).etat_config()[0],
+           "externe_dest": __import__("core.sauvegarde_externe", fromlist=["x"]).destination(),
+           "dropbox_configure": __import__("core.dropbox_dest", fromlist=["x"]).configured(),
+           "dropbox_token": __import__("core.dropbox_dest", fromlist=["x"]).load_token() and {
+               k: v for k, v in (__import__("core.dropbox_dest", fromlist=["x"]).load_token() or {}).items() if k in ("email", "connecte_le")},
+           "dropbox_redirect": request.build_absolute_uri("/console/dropbox/retour"),
            "externe_manque": __import__("core.sauvegarde_externe", fromlist=["x"]).etat_config()[1],
            "today": date.today().isoformat(), "year_end": date.today().replace(month=12, day=31).isoformat()}
     return render(request, "console.html", ctx)
+
+
+def console_dropbox_connect(request):
+    """Lance l'autorisation Dropbox (Gestionnaire uniquement)."""
+    from django.shortcuts import redirect as _redirect
+    from core import dropbox_dest
+    if (getattr(request, "ge_user", None) or {}).get("role") != "Gestionnaire":
+        return _forbidden(request, "console")
+    if not dropbox_dest.configured():
+        request.session["console_flash"] = "Renseignez d'abord GE_DROPBOX_APP_KEY et GE_DROPBOX_APP_SECRET dans Coolify, puis redéployez."
+        return _redirect("console")
+    url, state = dropbox_dest.authorize_url(request.build_absolute_uri("/console/dropbox/retour"))
+    request.session["dropbox_state"] = state
+    return _redirect(url)
+
+
+def console_dropbox_return(request):
+    from django.shortcuts import redirect as _redirect
+    from core import dropbox_dest
+    if (getattr(request, "ge_user", None) or {}).get("role") != "Gestionnaire":
+        return _forbidden(request, "console")
+    state = request.session.pop("dropbox_state", None)
+    if not state or request.GET.get("state") != state:
+        request.session["console_flash"] = "Autorisation Dropbox refusée (lien expiré ou invalide). Recommencez."
+    elif request.GET.get("error"):
+        request.session["console_flash"] = "Autorisation Dropbox annulée."
+    else:
+        ok, msg = dropbox_dest.finish(request.GET.get("code", ""), request.build_absolute_uri("/console/dropbox/retour"))
+        request.session["console_flash"] = msg + (" Cliquez sur « Sauvegarder maintenant » pour tester." if ok else "")
+    return _redirect("console")
 
 
 def console_backup_download(request, name):
