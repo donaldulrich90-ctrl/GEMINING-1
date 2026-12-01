@@ -34,6 +34,7 @@ GARDER = 14
 HEURE_AUTO = 2
 _NAME_RE = re.compile(r"^ge-sauvegarde-\d{8}-\d{6}\.tar\.gz$")
 _EXCLUS_EXT = (".lock", ".tmp")
+_EXCLUS_NOMS = {"dropbox_token.json"}   # secret de connexion : jamais dans les archives
 _check_cache = {"t": 0.0}
 
 
@@ -112,7 +113,7 @@ def run_backup(externe=True):
                     continue
                 dirnames[:] = [d for d in dirnames if os.path.abspath(os.path.join(dirpath, d)) != os.path.abspath(bdir)]
                 for fn in filenames:
-                    if fn.endswith(_EXCLUS_EXT) or fn.startswith(".") and fn.endswith(".tmp"):
+                    if fn.endswith(_EXCLUS_EXT) or fn in _EXCLUS_NOMS or (fn.startswith(".") and fn.endswith(".tmp")):
                         continue
                     src = os.path.join(dirpath, fn)
                     rel = os.path.relpath(src, root)

@@ -90,6 +90,18 @@ c = Client(); login(c, "st.admin", "motdepasse1")
 c.post("/app/reseau/", {"action": "accept", "code": code})
 assert reseau.is_child(mine, st)
 
+# Dropbox : bouton de connexion → autorisation Dropbox avec « state » ; retour falsifié refusé
+os.environ.update({"GE_DROPBOX_APP_KEY": "cle-test", "GE_DROPBOX_APP_SECRET": "secret-test"})
+g = Client(); login(g, "gestionnaire", "ge-plateforme")
+assert b"Connecter Dropbox" in g.get("/console/").content
+r = g.get("/console/dropbox/connecter")
+assert r.status_code == 302 and r["Location"].startswith("https://www.dropbox.com/oauth2/authorize") and "client_id=cle-test" in r["Location"]
+r = g.get("/console/dropbox/retour?state=faux&code=x")
+assert r.status_code == 302
+assert "refusée" in g.get("/console/").content.decode()
+c2 = Client(); login(c2, "chef", "motdepasse1")
+assert c2.get("/console/dropbox/connecter").status_code in (302, 403) and "dropbox.com" not in c2.get("/console/dropbox/connecter").get("Location", "")
+
 # Hors ligne : service worker + manifeste publics
 r = Client().get("/sw.js")
 assert r.status_code == 200 and "javascript" in r["Content-Type"] and r["Service-Worker-Allowed"] == "/"

@@ -52,8 +52,19 @@
       <h3>💾 Sauvegardes des données</h3>
       <p style="color:#A9BDB2;font-size:13px;">Une sauvegarde complète est faite automatiquement chaque jour (après 2 h), les 14 dernières sont gardées.
       {% if sauvegarde_info.date %}Dernière : <strong>{{ sauvegarde_info.date }} à {{ sauvegarde_info.heure }}</strong> ({{ sauvegarde_info.fichiers }} fichiers).{% else %}<strong style="color:#e06c6c">Aucune sauvegarde faite pour l'instant.</strong>{% endif %}</p>
+      <div style="border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;margin:8px 0 12px">
+        <strong>Dropbox</strong>
+        {% if dropbox_token %}
+          <span class="ge-pill ok">CONNECTÉ</span> <span style="color:#A9BDB2;font-size:12px">{{ dropbox_token.email }} · depuis le {{ dropbox_token.connecte_le }} · dossier « Applications › (votre app) › gemining »</span>
+          <form method="post" style="display:inline;margin-left:8px" onsubmit="return confirm('Déconnecter Dropbox ? Les sauvegardes ne seront plus envoyées.')">{% csrf_token %}<input type="hidden" name="action" value="dropbox_deconnecter"><button style="background:none;border:none;color:#e06c6c;cursor:pointer;font-size:12px;padding:0">Déconnecter</button></form>
+        {% elif dropbox_configure %}
+          <a class="btn-primary" style="text-decoration:none;margin-left:8px" href="{% url 'console_dropbox' %}">Connecter Dropbox</a>
+        {% else %}
+          <span style="color:#A9BDB2;font-size:12px">Non configuré : renseignez GE_DROPBOX_APP_KEY et GE_DROPBOX_APP_SECRET dans Coolify. Adresse de retour à déclarer dans l'application Dropbox : <code>{{ dropbox_redirect }}</code></span>
+        {% endif %}
+      </div>
       {% if externe_ok %}
-      <p style="font-size:13px;"><span class="ge-pill ok">HORS SERVEUR : ACTIVÉ</span> Chaque sauvegarde est chiffrée puis envoyée vers le stockage externe.
+      <p style="font-size:13px;"><span class="ge-pill ok">HORS SERVEUR : ACTIVÉ ({% if externe_dest == "dropbox" %}Dropbox{% else %}S3{% endif %})</span> Chaque sauvegarde est chiffrée puis envoyée vers le stockage externe.
       {% if sauvegarde_info.externe %}Dernier envoi : <strong>{{ sauvegarde_info.externe.date }} à {{ sauvegarde_info.externe.heure }}</strong> —
         {% if sauvegarde_info.externe.ok %}<span style="color:#5cc28a">{{ sauvegarde_info.externe.message }}</span>{% else %}<span style="color:#e06c6c">{{ sauvegarde_info.externe.message }}</span>{% endif %}
       {% else %}Aucun envoi pour l'instant : cliquez sur « Sauvegarder maintenant » pour tester.{% endif %}</p>
