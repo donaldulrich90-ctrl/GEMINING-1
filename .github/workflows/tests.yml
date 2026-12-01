@@ -20,5 +20,7 @@ jobs:
           GE_SECRET_KEY: ci-only
           GE_DATA_ROOT: /tmp/ge-ci-data
         run: python manage.py check
+      - name: Syntaxe JavaScript
+        run: for f in static/js/*.js; do node --check "$f"; done
       - name: Tests (métier + toutes les pages)
         run: python tests/run_all.py

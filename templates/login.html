@@ -10,8 +10,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Oswald:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'css/theme.css' %}">
   <link rel="stylesheet" href="{% static 'css/login.css' %}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#071A14">
 </head>
-<body>
+<body data-ge-user="">
   <div class="ge-login">
     <div class="ge-login-hero"
          style="background-image: linear-gradient(180deg, rgba(2,27,20,.28) 0%, rgba(2,20,17,.04) 38%, rgba(2,18,17,.78) 100%), url('{% static 'img/mining_login_hero.jpg' %}');">
@@ -51,5 +53,6 @@
       </p>
     </div>
   </div>
+<script src="{% static 'js/offline.js' %}"></script>
 </body>
 </html>
