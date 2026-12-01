@@ -58,6 +58,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "webcore.middleware.AuthTenantMiddleware",
+    "webcore.hors_ligne.IdempotenceMiddleware",
 ]
 
 ROOT_URLCONF = "good_engineers_os.urls"

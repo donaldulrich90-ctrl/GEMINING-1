@@ -14,8 +14,11 @@
     try { var _t = localStorage.getItem('ge-theme'); if (_t) document.documentElement.dataset.theme = _t; } catch (e) {}
   </script>
   {% block head_extra %}{% endblock %}
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#071A14">
+  <link rel="apple-touch-icon" href="{% static 'img/ge-icon-192.png' %}">
 </head>
-<body>
+<body data-ge-user="{{ ge_username }}">
 <div class="ge-app{% if ge_ui_v2 %} ge-v2{% endif %}" id="ge-app">
 {% if ge_ui_v2 %}
   <header class="ge-top">
@@ -409,5 +412,6 @@
   </script>
   <script src="https://geportail.duckdns.org/static/portal/switchbar.js"></script>
 {% endif %}
+<script src="{% static 'js/offline.js' %}"></script>
 </body>
 </html>

@@ -90,6 +90,28 @@ c = Client(); login(c, "st.admin", "motdepasse1")
 c.post("/app/reseau/", {"action": "accept", "code": code})
 assert reseau.is_child(mine, st)
 
+# Hors ligne : service worker + manifeste publics
+r = Client().get("/sw.js")
+assert r.status_code == 200 and "javascript" in r["Content-Type"] and r["Service-Worker-Allowed"] == "/"
+r = Client().get("/manifest.webmanifest")
+assert r.status_code == 200 and b"GEMining" in r.content
+c = Client(); login(c, "chef", "motdepasse1")
+assert b"offline.js" in c.get("/app/dashboard/").content
+# Anti double saisie : le même envoi rejoué n'est enregistré qu'une fois
+from core import pointage as _pt  # noqa: E402
+from datetime import date as _d  # noqa: E402
+from core.staff import StaffManager  # noqa: E402
+StaffManager(mine).add_employee("Ali T.", "Operateur", "A", "Standard", "MAT-7001")
+form = {"action": "manuel", "pin": "7001", "horodatage": "2026-11-30T16:00", "statut": "1",
+        "motif": "sortie oubliée", "_ge_idem": "test-cle-unique-0001"}
+r1 = c.post("/app/pointage/", form)
+r2 = c.post("/app/pointage/", form)
+assert r1.status_code == 200 and r2.status_code == 303 and r2["X-GE-Duplicate"] == "1", (r1.status_code, r2.status_code)
+n = len([p for p in _pt.load_punches(mine, _d(2026, 11, 30), _d(2026, 11, 30)) if p["pin"] == "7001"])
+assert n == 1, n
+form["_ge_idem"] = "test-cle-unique-0002"; form["horodatage"] = "2026-11-30T17:00"
+assert c.post("/app/pointage/", form).status_code == 200    # nouvelle clé : traité normalement
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit(1)

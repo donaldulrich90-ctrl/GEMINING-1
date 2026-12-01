@@ -167,6 +167,14 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 - **Plus d'employés fictifs** à la création d'un espace (RH vide).
 - ⚠️ Comptes de démarrage créés si la base est vide (`admin/admin`, `gestionnaire/ge-plateforme`, `rh/rh`, `visiteur/visiteur`) : vérifier qu'ils ont été changés ou supprimés en production.
 
+### Hors ligne (coupures de quelques heures)
+- **Service worker** `static/js/sw.js` servi à `/sw.js` (portée « / ») + manifeste `/manifest.webmanifest` (application installable sur téléphone, icônes `img/ge-icon-*.png`).
+- Lecture : chaque page visitée est enregistrée sur l'appareil ; les pages du menu sont préchargées en arrière-plan (au plus 1 fois/heure). Sans réseau (ou après 10 s sur réseau lent) : dernière version avec bandeau « Hors ligne · page enregistrée le … » ; page non enregistrée → liste des pages disponibles.
+- Écriture : un formulaire envoyé sans réseau est gardé tel quel (IndexedDB `ge-offline`) et renvoyé automatiquement au retour du réseau, dans l'ordre (`static/js/offline.js`). Bandeau « N saisies en attente » avec liste, envoi manuel, abandon. Saisies d'un autre compte : envoyées seulement à sa reconnexion.
+- **Anti double saisie** : chaque POST porte `_ge_idem` (ajouté par offline.js) ; `webcore.hors_ligne.IdempotenceMiddleware` ignore une clé déjà traitée (303 + `X-GE-Duplicate`), clés gardées 30 jours (`DATA_ROOT/idempotence.db`).
+- Pages de l'ancienne session effacées de l'appareil à l'affichage de la page de connexion. Jamais en cache/file : connexion, déconnexion, pointeuses, API, téléchargements de sauvegarde, exports.
+- Limites : impossible de se connecter sans réseau (il faut une session ouverte) ; les chiffres calculés (tableau de bord, rapports) ne reflètent les saisies hors ligne qu'après leur envoi. Pour des sites sans Internet plusieurs jours : prévoir un serveur local sur site.
+
 ## 6. À FAIRE (prochaines étapes)
 
 ### 6.1 Empreinte digitale — pointage biométrique (PRIORITÉ, en cours)
