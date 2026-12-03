@@ -10,9 +10,9 @@ sur un **Coolify auto-hébergé** (VPS Contabo).
 
 | App | Rôle | Stack | Dépôt GitHub | URL publique |
 |-----|------|-------|--------------|--------------|
-| **Forage** | Forage / drilling | Node/Express + SQLite | `donaldulrich90-ctrl/DRILLING-GE` | https://gedrilling.duckdns.org |
-| **Mine** | Mining | Django + SQLite/JSON par tenant | `donaldulrich90-ctrl/GEMINING-1` | https://gemining.duckdns.org |
-| **Portail** | Console client consolidée + personnel | Django (ORM + migrations) | `donaldulrich90-ctrl/good-engineers-portail` | https://geportail.duckdns.org |
+| **Forage** | Forage / drilling | Node/Express + SQLite | `donaldulrich90-ctrl/DRILLING-GE` | https://gedrilling.faeststore.com |
+| **Mine** | Mining | Django + SQLite/JSON par tenant | `donaldulrich90-ctrl/GEMINING-1` | https://gemining.faeststore.com |
+| **Portail** | Console client consolidée + personnel | Django (ORM + migrations) | `donaldulrich90-ctrl/good-engineers-portail` | https://geportail.faeststore.com |
 
 Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
 
