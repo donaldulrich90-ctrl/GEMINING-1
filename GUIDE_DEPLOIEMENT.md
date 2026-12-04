@@ -1,8 +1,8 @@
 # Mettre GOOD ENGINEERS OS (Django) en ligne — Contabo + Coolify
 
 Ce guide déploie la nouvelle version **Django** sur votre VPS Contabo via **Coolify**,
-à partir d'un dépôt **GitHub**, sur l'adresse **gemining.duckdns.org** (en remplacement
-de l'ancienne version Streamlit). C'est le même schéma que gedrilling.duckdns.org.
+à partir d'un dépôt **GitHub**, sur l'adresse **gemining.faeststore.com** (en remplacement
+de l'ancienne version Streamlit). C'est le même schéma que gedrilling.faeststore.com.
 
 Tout est déjà préparé dans le dossier `webapp/` : `Dockerfile`, `requirements.txt`
 (gunicorn + WhiteNoise), réglages de production, `.gitignore`, `.dockerignore`, `.env.example`.
@@ -60,8 +60,8 @@ Copiez celles-ci (voir `.env.example`) :
 |---|---|
 | `GE_SECRET_KEY` | une clé longue et **stable** (voir ci-dessous) |
 | `GE_DEBUG` | `0` |
-| `GE_ALLOWED_HOSTS` | `gemining.duckdns.org` |
-| `GE_CSRF_TRUSTED_ORIGINS` | `https://gemining.duckdns.org` |
+| `GE_ALLOWED_HOSTS` | `gemining.faeststore.com` |
+| `GE_CSRF_TRUSTED_ORIGINS` | `https://gemining.faeststore.com` |
 | `GE_DATA_ROOT` | `/data` |
 
 Pour générer `GE_SECRET_KEY`, sur votre PC :
@@ -84,7 +84,7 @@ C'est là que l'app écrira `app_database.json`, `geo_data.db` et `tenant_data/`
 
 ### Domaine
 
-- Onglet **Domains** : mettez `https://gemining.duckdns.org`.
+- Onglet **Domains** : mettez `https://gemining.faeststore.com`.
 - Coolify gère le certificat HTTPS (Let's Encrypt) automatiquement.
 - Assurez-vous que DuckDNS `gemining` pointe bien vers l'IP du VPS (37.60.243.107).
   Comme l'ancienne version Streamlit y répondait déjà, c'est probablement déjà le cas —
@@ -101,7 +101,7 @@ l'application crée automatiquement un compte administrateur par défaut :
 - **admin / admin**  (changez ce mot de passe tout de suite dans l'onglet Admin)
 - Console plateforme : **gestionnaire / gestionnaire**
 
-Ouvrez `https://gemining.duckdns.org/` — vous devez voir la page de connexion.
+Ouvrez `https://gemining.faeststore.com/` — vous devez voir la page de connexion.
 
 ---
 

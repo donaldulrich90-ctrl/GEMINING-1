@@ -72,8 +72,8 @@ gunicorn good_engineers_os.wsgi:application --bind 0.0.0.0:8000
 ```
 
 Variables d'environnement utiles :
-`GE_SECRET_KEY`, `GE_DEBUG=0`, `GE_ALLOWED_HOSTS=gemining.duckdns.org`,
-`GE_CSRF_TRUSTED_ORIGINS=https://gemining.duckdns.org`, `GE_DATA_ROOT`.
+`GE_SECRET_KEY`, `GE_DEBUG=0`, `GE_ALLOWED_HOSTS=gemining.faeststore.com`,
+`GE_CSRF_TRUSTED_ORIGINS=https://gemining.faeststore.com`, `GE_DATA_ROOT`.
 
 ## Modules déjà migrés
 
