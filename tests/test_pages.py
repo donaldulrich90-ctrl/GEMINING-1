@@ -10,7 +10,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 DATA = tempfile.mkdtemp()
-os.environ.update({"GE_DATA_ROOT": DATA, "GE_SECRET_KEY": "test-only", "GE_DEBUG": "1",
+os.environ.update({"GE_DATA_ROOT": DATA, "GE_SECRET_KEY": "test-only", "GE_DEBUG": "1", "SERVICE_API_KEY": "svc-test",
                    "DJANGO_SETTINGS_MODULE": "good_engineers_os.settings"})
 
 import django  # noqa: E402
@@ -123,6 +123,23 @@ n = len([p for p in _pt.load_punches(mine, _d(2026, 11, 30), _d(2026, 11, 30)) i
 assert n == 1, n
 form["_ge_idem"] = "test-cle-unique-0002"; form["horodatage"] = "2026-11-30T17:00"
 assert c.post("/app/pointage/", form).status_code == 200    # nouvelle clé : traité normalement
+
+# API de service « poste » (vue de direction du portail)
+from core import production as _prod  # noqa: E402
+class _M:
+    def __init__(s, i): s.id, s.capacity, s.model = i, 90, "777"
+_cfg = _prod.load_config(mine)
+_prod.add_voyage(mine, _cfg, _M("DT01"), "2026-12-12", "Jour", "", "Fosse A", "sterile", "Verse", 10)
+_prod.add_voyage(mine, _cfg, _M("DT02"), "2026-12-12", "Nuit", "", "Fosse A", "sterile", "Verse", 5)
+assert Client().get("/api/service/poste/?tenant=%s&date=2026-12-12" % mine).status_code == 401
+H = {"HTTP_X_SERVICE_KEY": "svc-test"}
+r = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H)
+assert r.status_code == 200, r.content
+j = r.json()
+assert j["totaux"]["sterile_t"] == 900 and j["totaux"]["voyages"] == 10 and j["engins"][0]["engin"] == "DT01", j
+r = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12" % mine, **H)
+assert r.json()["totaux"]["sterile_t"] == 1350 and r.json()["poste"] == "journée"
+assert Client().get("/api/service/poste/?tenant=%s&date=12/12/2026" % mine, **H).status_code == 400
 
 if erreurs:
     print("\n".join(erreurs))
