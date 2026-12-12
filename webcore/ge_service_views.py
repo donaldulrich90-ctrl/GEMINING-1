@@ -353,3 +353,95 @@ def create_user(request):
 
     mgr.add_user(username, password, role, tenant_id=tenant)
     return JsonResponse({"ok": True, "created": True, "username": username})
+
+
+def _poste_mine(p):
+    """« day »/« Jour » → « Jour », « night »/« Nuit » → « Nuit », sinon toute la journée ("")."""
+    v = str(p or "").strip().lower()
+    if v in ("day", "jour", "j"):
+        return "Jour"
+    if v in ("night", "nuit", "n"):
+        return "Nuit"
+    return ""
+
+
+def poste(request):
+    """Avancement d'un poste côté mine, pour la vue de direction du portail.
+
+    GET /api/service/poste/?tenant=..&date=YYYY-MM-DD&poste=day|night|(vide = journée)
+    Uniquement des données saisies : voyages (tonnes minerai / stérile par engin),
+    arrêts et pannes déclarés, événements sécurité du jour, plan du mois ramené au jour.
+    """
+    import calendar
+    from datetime import date as _date
+    from core import plan_mensuel
+    from core.db import get_connection
+    from core.production import list_voyages
+
+    if not _cle_ok(request):
+        return JsonResponse({"error": "Clé de service invalide"}, status=401)
+    tenant = storage.safe_tenant_id(request.GET.get("tenant") or "default")
+    if not _tenant_existe(tenant):
+        return _inconnu(tenant)
+    d = str(request.GET.get("date") or "")[:10]
+    try:
+        jour = _date.fromisoformat(d)
+    except ValueError:
+        return JsonResponse({"error": "date YYYY-MM-DD requise"}, status=400)
+    p = _poste_mine(request.GET.get("poste"))
+
+    recs = [r for r in list_voyages(tenant, d, d) if not p or (r.get("poste") or "Jour") == p]
+    engins, tot = {}, {"minerai_t": 0.0, "sterile_t": 0.0, "total_t": 0.0, "voyages": 0.0, "teneur_x_t": 0.0, "teneur_t": 0.0}
+    for r in recs:
+        e = engins.setdefault(r.get("camion_id") or "?", {"engin": r.get("camion_id") or "?", "voyages": 0.0, "minerai_t": 0.0, "sterile_t": 0.0, "total_t": 0.0})
+        t = float(r.get("tonnes") or 0)
+        nb = float(r.get("nb_voyages") or 0)
+        minerai = (r.get("classe") or "") == "minerai"
+        e["voyages"] += nb; e["total_t"] += t
+        e["minerai_t" if minerai else "sterile_t"] += t
+        tot["voyages"] += nb; tot["total_t"] += t
+        tot["minerai_t" if minerai else "sterile_t"] += t
+        if minerai and r.get("teneur") not in (None, ""):
+            tot["teneur_x_t"] += t * float(r["teneur"]); tot["teneur_t"] += t
+
+    arrets = []
+    try:
+        with get_connection(tenant) as conn:
+            sql = "SELECT machine_id, shift, incident_type, duration_hours FROM shift_incidents WHERE entry_date = ?"
+            for row in conn.execute(sql, (d,)).fetchall():
+                row = dict(row)
+                if p and str(row.get("shift") or "") not in (p, p.lower(), "day" if p == "Jour" else "night"):
+                    continue
+                arrets.append({"engin": row["machine_id"], "type": row.get("incident_type") or "Panne",
+                               "heures": float(row.get("duration_hours") or 0)})
+    except Exception:  # table absente : pas d'arrêt saisi
+        arrets = []
+    securite = 0
+    try:
+        from core import securite as _sec
+        with get_connection(tenant) as conn:
+            _sec._ensure(conn)
+            securite = conn.execute("SELECT COUNT(*) FROM evenements_securite WHERE date = ?", (d,)).fetchone()[0]
+    except Exception:
+        securite = 0
+
+    plan = plan_mensuel.get_plan(tenant, d[:7])
+    nbj = calendar.monthrange(jour.year, jour.month)[1]
+    plan_jour = {k: (round(plan[k] / nbj, 1) if plan.get(k) is not None else None) for k in ("minerai_t", "sterile_t")}
+
+    for e in engins.values():
+        for k in ("voyages", "minerai_t", "sterile_t", "total_t"):
+            e[k] = round(e[k], 1)
+    totaux = {
+        "minerai_t": round(tot["minerai_t"], 1), "sterile_t": round(tot["sterile_t"], 1),
+        "total_t": round(tot["total_t"], 1), "voyages": round(tot["voyages"], 1),
+        "teneur": round(tot["teneur_x_t"] / tot["teneur_t"], 2) if tot["teneur_t"] else None,
+        "ratio": round(tot["sterile_t"] / tot["minerai_t"], 2) if tot["minerai_t"] else None,
+        "engins_actifs": len(engins),
+        "arrets_h": round(sum(a["heures"] for a in arrets), 1),
+        "pannes_h": round(sum(a["heures"] for a in arrets if "panne" in str(a["type"]).lower()), 1),
+        "evenements_securite": securite,
+    }
+    return JsonResponse({"module": "mine", "date": d, "poste": p or "journée", "totaux": totaux,
+                         "plan_jour": plan_jour, "engins": sorted(engins.values(), key=lambda x: -x["total_t"]),
+                         "arrets": arrets, "saisies": len(recs)})
