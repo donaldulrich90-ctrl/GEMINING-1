@@ -442,6 +442,15 @@ def poste(request):
         "pannes_h": round(sum(a["heures"] for a in arrets if "panne" in str(a["type"]).lower()), 1),
         "evenements_securite": securite,
     }
-    return JsonResponse({"module": "mine", "date": d, "poste": p or "journée", "totaux": totaux,
+    programmes = []
+    try:
+        from core import programme_poste as _pp
+        for ps in ([p] if p else list(_pp.POSTES)):
+            x = _pp.pour_service(tenant, d, ps)
+            if x:
+                programmes.append(x)
+    except Exception:
+        programmes = []
+    return JsonResponse({"module": "mine", "date": d, "poste": p or "journée", "totaux": totaux, "programmes": programmes,
                          "plan_jour": plan_jour, "engins": sorted(engins.values(), key=lambda x: -x["total_t"]),
                          "arrets": arrets, "saisies": len(recs)})

@@ -11,6 +11,7 @@ NAV_GROUPS = [
     ("Pilotage", [
         ("dashboard", "Tableau de bord"),
         ("planification", "Planification"),
+        ("programme-poste", "Programme de poste"),
         ("validation", "Validation des postes"),
         ("besoins", "Expressions de besoin"),
     ]),

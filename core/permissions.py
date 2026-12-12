@@ -10,6 +10,7 @@ l'admin), comme dans l'ancienne application.
 TABS = [
     ("DASHBOARD",            "📊 DASHBOARD",   "dashboard",            "dashboard"),
     ("PLANIFICATION",        "🗓️ PLAN.",       "dashboard",            "planification"),
+    ("PROGRAMME DE POSTE",   "📋 PROG. POSTE", "dashboard",            "programme-poste"),
     ("EXPRESSION DE BESOIN", "📝 BESOINS",     "dashboard",            "besoins"),
     ("CYCLES",               "🔄 CYCLES",      "cycles",               "cycles"),
     ("PRODUCTION",           "🚚 PRODUCTION",  "cycles",               "production"),
