@@ -57,3 +57,34 @@ p2 = pp.get(tid, "2026-12-12", "Nuit")
 assert p2["statut"] == "brouillon" and [l["heure"] for l in p2["lignes"] if l["categorie"] == "tir"] == [""]
 assert pp.precedent(tid, "2026-12-13", "Jour")["id"] == pid2
 print("OK programme de poste")
+
+# --- Opérateur + aide, programme de réparation, pannes à traiter ---
+from core.db import get_connection
+ok, msg, pid3 = pp.creer(tid, "2026-12-14", "Jour", "", "chef")
+assert pp.ajouter_ligne(tid, pid3, {"categorie": "chargement", "engin": "PE01", "operateur": "KABORE", "aide": "ZONGO",
+                                    "emplacement": "Fosse Nord"})[0]
+assert not pp.ajouter_ligne(tid, pid3, {"categorie": "reparation", "engin": "DT03", "operateur": "ILBOUDO"})[0], "panne obligatoire"
+assert not pp.ajouter_ligne(tid, pid3, {"categorie": "reparation", "engin": "DT03", "panne": "Frein"})[0], "chef mécanicien obligatoire"
+assert pp.ajouter_ligne(tid, pid3, {"categorie": "reparation", "engin": "PE01", "panne": "Fuite vérin", "operateur": "ILBOUDO",
+                                    "aide": "KIENTEGA, SOME", "heure": "07:00", "duree_h": "3,5"})[0]
+p3 = pp.get(tid, "2026-12-14", "Jour")
+ch = [l for l in p3["lignes"] if l["categorie"] == "chargement"][0]
+rp = [l for l in p3["lignes"] if l["categorie"] == "reparation"][0]
+assert ch["aide"] == "ZONGO" and ch["panne"] == "" and rp["aide"] == "KIENTEGA, SOME" and rp["duree_h"] == 3.5
+assert any("PE01 est en réparation et aussi affecté" in c["texte"] for c in p3["conflits"]), p3["conflits"]
+with get_connection(tid) as conn:
+    conn.execute("INSERT INTO machines (id, model, type, capacity, status, breakdown_reason, breakdown_time) "
+                 "VALUES ('DT03','777','Camion',90,'Panne','Freins','2026-12-13 22:00')")
+    conn.execute("INSERT INTO shift_incidents (machine_id, entry_date, shift, incident_type, start_time, end_time, duration_hours) "
+                 "VALUES ('PE01','2026-12-14','Jour','Panne hydraulique','06:00','07:00',1)")
+    conn.execute("INSERT INTO shift_incidents (machine_id, entry_date, shift, incident_type, duration_hours) "
+                 "VALUES ('DT09','2026-12-14','Nuit','Crevaison',2)")
+lp = pp.pannes(tid, "2026-12-14", "Jour")
+assert [(x["engin"], x["source"]) for x in lp] == [("DT03", "flotte"), ("PE01", "saisie")], lp
+assert lp[0]["panne"] == "Freins" and lp[1]["heures"] == 1.0
+assert pp.pannes_sans_reparation(lp, p3["lignes"]) == ["DT03"], "PE01 a sa réparation"
+assert pp.changer_statut(tid, pid3, "publier")[0]
+s3 = pp.pour_service(tid, "2026-12-14", "Jour")
+assert s3["pannes_sans_reparation"] == ["DT03"] and len(s3["pannes"]) == 2
+assert [l for l in s3["lignes"] if l["categorie"] == "reparation"][0]["aide"] == "KIENTEGA, SOME"
+print("OK aide, réparations et pannes")

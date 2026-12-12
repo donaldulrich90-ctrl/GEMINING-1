@@ -1639,7 +1639,12 @@ def programme_poste_view(request):
     if prog:
         for cle, lib in pp.CATEGORIES:
             groupes.append({"cle": cle, "titre": lib, "lignes": [l for l in prog["lignes"] if l["categorie"] == cle]})
+    liste_pannes = pp.pannes(tid, jour, poste)
+    sans_rep = pp.pannes_sans_reparation(liste_pannes, (prog or {}).get("lignes"))
+    for pa in liste_pannes:
+        pa["sans_reparation"] = pa["engin"] in sans_rep
     ctx = {
+        "pannes": liste_pannes, "nb_sans_rep": len(sans_rep),
         "jour": jour, "poste": poste, "postes": pp.POSTES, "prog": prog, "groupes": groupes,
         "categories": pp.CATEGORIES, "statuts": [(k, pp.STATUT_LABELS[k]) for k in pp.STATUTS_LIGNE],
         "statut_labels": pp.STATUT_LABELS, "precedent": pp.precedent(tid, jour, poste),
