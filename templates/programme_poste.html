@@ -58,6 +58,34 @@
 </div>
 {% endif %}
 
+<div class="content-card"{% if nb_sans_rep %} style="border-color:rgba(217,83,79,.5)"{% endif %}>
+  <h3 style="margin-top:0">🔧 Pannes à traiter <span style="color:#7d8c9a;font-size:13px">({{ pannes|length }})</span></h3>
+  {% if pannes %}
+  <p style="font-size:12px;color:#7d8c9a;margin:0 0 8px">Engins à l'état « Panne » dans la flotte et arrêts saisis pour ce poste.{% if nb_sans_rep %} <span style="color:#e06c66">{{ nb_sans_rep }} engin(s) sans programme de réparation.</span>{% endif %}</p>
+  <div style="overflow-x:auto"><table class="ge-table">
+    <thead><tr><th>Engin</th><th>Panne</th><th>Depuis / période</th><th style="text-align:right">Heures</th><th>Source</th><th></th></tr></thead>
+    <tbody>{% for pa in pannes %}<tr>
+      <td><b>{{ pa.engin }}</b>{% if pa.type_engin %}<br><span style="font-size:12px;color:#7d8c9a">{{ pa.type_engin }}</span>{% endif %}</td>
+      <td>{{ pa.panne }}{% if pa.detail %}<br><span style="font-size:12px;color:#7d8c9a">{{ pa.detail }}</span>{% endif %}</td>
+      <td>{{ pa.depuis|default:"—" }}</td>
+      <td style="text-align:right">{% if pa.heures is not None %}{{ pa.heures|floatformat:1 }}{% else %}—{% endif %}</td>
+      <td>{% if pa.source == 'flotte' %}État flotte{% else %}Saisie du poste{% endif %}</td>
+      <td>{% if pa.sans_reparation %}{% if prog and can_edit %}<button type="button" class="btn" onclick="ppPlanRep('{{ pa.engin|escapejs }}','{{ pa.panne|escapejs }}')">Planifier la réparation</button>{% else %}<span style="color:#e06c66;font-size:12px">sans réparation</span>{% endif %}{% else %}<span style="color:#4caf7d;font-size:12px">✓ réparation prévue</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p style="color:#7d8c9a;font-size:13px;margin:0">Aucune panne : aucun engin à l'état « Panne » et aucun arrêt saisi pour ce poste.</p>{% endif %}
+</div>
+<script>
+function ppPlanRep(engin, panne) {
+  var d = document.getElementById('pp-add-reparation');
+  if (!d) return;
+  d.open = true;
+  document.getElementById('pp-rep-engin').value = engin;
+  document.getElementById('pp-rep-panne').value = panne;
+  d.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
+</script>
+
 {% for g in groupes %}
 <div class="content-card">
   <h3 style="margin-top:0">{{ g.titre }} <span style="color:#7d8c9a;font-size:13px">({{ g.lignes|length }})</span></h3>
@@ -65,16 +93,18 @@
   <div style="overflow-x:auto"><table class="ge-table">
     <thead><tr>
       {% if g.cle == 'tir' %}<th>Pattern</th><th>Emplacement</th><th>Heure</th><th>Périmètre d'évacuation</th>
-      {% elif g.cle == 'camion' %}<th>Camion</th><th>Conducteur</th><th>Pelle</th><th>Destination</th>
-      {% elif g.cle == 'chargement' %}<th>Pelle / chargeuse</th><th>Opérateur</th><th>Front / gradin</th><th>Pattern</th><th>Matériau</th>
-      {% else %}<th>Engin</th><th>Opérateur</th><th>Zone de travail</th><th>Pattern</th>{% endif %}
+      {% elif g.cle == 'camion' %}<th>Camion</th><th>Conducteur / aide</th><th>Pelle</th><th>Destination</th>
+      {% elif g.cle == 'chargement' %}<th>Pelle / chargeuse</th><th>Opérateur / aide</th><th>Front / gradin</th><th>Pattern</th><th>Matériau</th>
+      {% elif g.cle == 'reparation' %}<th>Engin</th><th>Panne</th><th>Chef mécanicien</th><th>Équipe</th><th>Début · durée</th>
+      {% else %}<th>Engin</th><th>Opérateur / aide</th><th>Zone de travail</th><th>Pattern</th>{% endif %}
       <th>Consignes / HSE</th><th>Statut</th>{% if can_edit %}<th></th>{% endif %}
     </tr></thead>
     <tbody>{% for l in g.lignes %}<tr{% if l.statut == 'annule' %} style="opacity:.5;text-decoration:line-through"{% endif %}>
       {% if g.cle == 'tir' %}<td><b>{{ l.pattern }}</b></td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.heure|default:"—" }}</td><td>{{ l.perimetre|default:"—" }}</td>
-      {% elif g.cle == 'camion' %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}</td><td>{{ l.pelle }}</td><td>{{ l.destination|default:"—" }}</td>
-      {% elif g.cle == 'chargement' %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}</td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.pattern|default:"—" }}</td><td>{% if l.materiau == 'minerai' %}Minerai{% elif l.materiau == 'sterile' %}Stérile{% else %}—{% endif %}</td>
-      {% else %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}</td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.pattern|default:"—" }}</td>{% endif %}
+      {% elif g.cle == 'camion' %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}{% if l.aide %}<br><span style="font-size:12px;color:#7d8c9a">aide : {{ l.aide }}</span>{% endif %}</td><td>{{ l.pelle }}</td><td>{{ l.destination|default:"—" }}</td>
+      {% elif g.cle == 'chargement' %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}{% if l.aide %}<br><span style="font-size:12px;color:#7d8c9a">aide : {{ l.aide }}</span>{% endif %}</td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.pattern|default:"—" }}</td><td>{% if l.materiau == 'minerai' %}Minerai{% elif l.materiau == 'sterile' %}Stérile{% else %}—{% endif %}</td>
+      {% elif g.cle == 'reparation' %}<td><b>{{ l.engin }}</b></td><td style="color:#e06c66">{{ l.panne }}</td><td>{{ l.operateur }}</td><td>{{ l.aide|default:"—" }}</td><td>{{ l.heure|default:"—" }}{% if l.duree_h %} · {{ l.duree_h|floatformat:1 }} h{% endif %}</td>
+      {% else %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}{% if l.aide %}<br><span style="font-size:12px;color:#7d8c9a">aide : {{ l.aide }}</span>{% endif %}</td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.pattern|default:"—" }}</td>{% endif %}
       <td style="font-size:12px">{{ l.consignes }}{% if l.hse %}{% if l.consignes %}<br>{% endif %}<span style="color:#e06c66">⚠ {{ l.hse }}</span>{% endif %}</td>
       <td>{% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="statut_ligne"><input type="hidden" name="lid" value="{{ l.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}">
         <select name="statut" onchange="this.form.submit()">{% for k, lab in statuts %}<option value="{{ k }}" {% if k == l.statut %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></form>{% else %}{{ l.statut_label }}{% endif %}</td>
@@ -84,7 +114,7 @@
   {% else %}<p style="color:#7d8c9a;font-size:13px">Aucune affectation.</p>{% endif %}
 
   {% if can_edit %}
-  <details style="margin-top:10px"><summary style="cursor:pointer;color:#f5b800">+ Ajouter</summary>
+  <details style="margin-top:10px" id="pp-add-{{ g.cle }}"><summary style="cursor:pointer;color:#f5b800">+ Ajouter</summary>
   <form method="post" class="ge-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px">
     {% csrf_token %}<input type="hidden" name="action" value="ligne"><input type="hidden" name="categorie" value="{{ g.cle }}"><input type="hidden" name="pid" value="{{ prog.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}">
     {% if g.cle == 'tir' %}
@@ -92,9 +122,17 @@
       <div><label>Emplacement</label><input name="emplacement" placeholder="Fosse Nord · gradin 285"></div>
       <div><label>Heure prévue</label><input type="time" name="heure"></div>
       <div><label>Périmètre d'évacuation</label><input name="perimetre" placeholder="500 m personnel, 300 m engins"></div>
+    {% elif g.cle == 'reparation' %}
+      <div><label>Engin en panne *</label><input list="pp-engins" name="engin" id="pp-rep-engin" required></div>
+      <div style="grid-column:span 2"><label>Panne à réparer *</label><input name="panne" id="pp-rep-panne" required placeholder="Ex : fuite vérin de flèche"></div>
+      <div><label>Chef mécanicien *</label><input list="pp-staff" name="operateur" required></div>
+      <div style="grid-column:span 2"><label>Équipe (mécaniciens, électricien, soudeur…)</label><input list="pp-staff" name="aide" placeholder="Noms séparés par des virgules"></div>
+      <div><label>Début prévu</label><input type="time" name="heure"></div>
+      <div><label>Durée estimée (h)</label><input type="number" step="0.5" min="0" name="duree_h"></div>
     {% else %}
       <div><label>{% if g.cle == 'camion' %}Camion{% elif g.cle == 'chargement' %}Pelle / chargeuse{% else %}Engin{% endif %} *</label><input list="pp-engins" name="engin" required></div>
       <div><label>{% if g.cle == 'camion' %}Conducteur{% else %}Opérateur{% endif %}</label><input list="pp-staff" name="operateur"></div>
+      <div><label>Aide</label><input list="pp-staff" name="aide"></div>
       {% if g.cle == 'camion' %}
         <div><label>Pelle *</label><input list="pp-pelles" name="pelle" required></div>
         <div><label>Destination</label><input list="pp-dest" name="destination"></div>
@@ -104,7 +142,7 @@
         {% if g.cle == 'chargement' %}<div><label>Matériau</label><select name="materiau"><option value="">—</option><option value="minerai">Minerai</option><option value="sterile">Stérile</option></select></div>{% endif %}
       {% endif %}
     {% endif %}
-    <div><label>Consignes</label><input name="consignes"></div>
+    <div><label>{% if g.cle == 'reparation' %}Travaux / pièces nécessaires{% else %}Consignes{% endif %}</label><input name="consignes"></div>
     <div><label>Note HSE</label><input name="hse"></div>
     <div style="align-self:end"><button class="btn" type="submit">Ajouter</button></div>
   </form></details>

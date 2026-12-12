@@ -165,6 +165,14 @@ assert c.post(U, {"action": "publier", "pid": _pid, "date": "2026-12-12", "poste
 r = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H)
 _pr = r.json()["programmes"]
 assert len(_pr) == 1 and _pr[0]["statut"] == "publie" and len(_pr[0]["lignes"]) == 3, _pr
+assert c.post(U, {"action": "ligne", "pid": _pid, "date": "2026-12-12", "poste": "Jour", "categorie": "reparation",
+                  "engin": "DT02", "panne": "Crevaison", "operateur": "ILBOUDO", "aide": "KIENTEGA", "duree_h": "2"}).status_code == 302
+for ui in ("v1", "v2"):
+    c.cookies["ge_ui"] = ui
+    r = c.get(U + "?date=2026-12-12&poste=Jour")
+    assert r.status_code == 200 and "Pannes à traiter".encode() in r.content and b"KIENTEGA" in r.content, ui
+_pr = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H).json()["programmes"][0]
+assert any(l["categorie"] == "reparation" and l["aide"] == "KIENTEGA" for l in _pr["lignes"]) and "pannes" in _pr
 
 if erreurs:
     print("\n".join(erreurs))
