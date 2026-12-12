@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Programme de poste — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<div class="dash-header">
+  <h1>📋 Programme de poste</h1>
+  <p>Pelles et chargeuses par front · camions par pelle · zones de tir · engins auxiliaires — à publier avant le début du poste</p>
+</div>
+
+<form method="get" class="content-card" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+  <div><label style="display:block;font-size:12px;color:#7d8c9a">Date</label><input type="date" name="date" value="{{ jour }}"></div>
+  <div><label style="display:block;font-size:12px;color:#7d8c9a">Poste</label>
+    <select name="poste">{% for p in postes %}<option value="{{ p }}" {% if p == poste %}selected{% endif %}>Poste de {{ p|lower }}</option>{% endfor %}</select></div>
+  <button type="submit" class="btn">Afficher</button>
+</form>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">{{ message }}</div>{% endif %}
+
+<datalist id="pp-engins">{% for m in machines %}<option value="{{ m.id }}">{{ m.type }} {{ m.model }}</option>{% endfor %}</datalist>
+<datalist id="pp-staff">{% for s in staff %}<option value="{{ s }}">{% endfor %}</datalist>
+<datalist id="pp-pelles">{% for p in pelles %}<option value="{{ p }}">{% endfor %}</datalist>
+<datalist id="pp-dest"><option value="Concasseur"><option value="Stock ROM"><option value="Verse à stériles"><option value="Stock basse teneur"></datalist>
+
+{% if not prog %}
+<div class="content-card">
+  <h3>Aucun programme pour le poste de {{ poste|lower }} du {{ jour }}</h3>
+  {% if can_edit %}
+  <form method="post" class="ge-form" style="max-width:520px">
+    {% csrf_token %}<input type="hidden" name="action" value="creer"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}">
+    <label>Superviseur du poste</label><input list="pp-staff" name="superviseur">
+    {% if precedent %}<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" name="copier" value="1" checked style="width:auto"> Reprendre les affectations du poste précédent ({{ precedent.date }}, {{ precedent.poste|lower }}) — les heures de tir ne sont pas reprises</label>{% endif %}
+    <button type="submit" class="btn" style="margin-top:10px">Créer le programme</button>
+  </form>
+  {% else %}<p style="color:#7d8c9a">Vous n'avez pas le droit de créer un programme.</p>{% endif %}
+</div>
+{% else %}
+
+<div class="content-card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <div><h3 style="margin:0">Poste de {{ prog.poste|lower }} du {{ prog.date }}</h3>
+      <span style="font-size:13px;color:#7d8c9a">Statut : <b style="color:{% if prog.statut == 'publie' %}#4caf7d{% elif prog.statut == 'cloture' %}#7d8c9a{% else %}#f5b800{% endif %}">{{ prog.statut_label }}</b>{% if prog.superviseur %} · superviseur {{ prog.superviseur }}{% endif %}{% if prog.publie_le %} · publié le {{ prog.publie_le }}{% endif %}</span></div>
+    {% if can_edit %}<div style="display:flex;gap:6px">
+      {% if prog.statut == 'brouillon' %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="publier"><input type="hidden" name="pid" value="{{ prog.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}"><button class="btn" type="submit">Publier</button></form>
+        <form method="post" onsubmit="return confirm('Supprimer ce brouillon ?')">{% csrf_token %}<input type="hidden" name="action" value="supprimer"><input type="hidden" name="pid" value="{{ prog.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}"><button class="btn" type="submit">Supprimer</button></form>
+      {% elif prog.statut == 'publie' %}
+        <form method="post" onsubmit="return confirm('Clôturer ? Le programme sera figé.')">{% csrf_token %}<input type="hidden" name="action" value="cloturer"><input type="hidden" name="pid" value="{{ prog.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}"><button class="btn" type="submit">Clôturer le poste</button></form>
+      {% endif %}
+    </div>{% endif %}
+  </div>
+  {% if prog.notes %}<p style="margin:8px 0 0;font-size:13px">📝 {{ prog.notes }}</p>{% endif %}
+  {% if prog.statut == 'brouillon' %}<p style="font-size:12px;color:#f5b800;margin:8px 0 0">Brouillon : le portail (vue de direction) ne l'affiche qu'une fois publié.</p>{% endif %}
+</div>
+
+{% if prog.conflits %}
+<div class="content-card" style="border-color:rgba(217,83,79,.5)">
+  <h3 style="margin-top:0">⚠ Points à vérifier</h3>
+  <ul style="margin:0;padding-left:18px">{% for c in prog.conflits %}<li style="color:{% if c.niveau == 'critique' %}#e06c66{% else %}#f5b800{% endif %}">{{ c.texte }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% for g in groupes %}
+<div class="content-card">
+  <h3 style="margin-top:0">{{ g.titre }} <span style="color:#7d8c9a;font-size:13px">({{ g.lignes|length }})</span></h3>
+  {% if g.lignes %}
+  <div style="overflow-x:auto"><table class="ge-table">
+    <thead><tr>
+      {% if g.cle == 'tir' %}<th>Pattern</th><th>Emplacement</th><th>Heure</th><th>Périmètre d'évacuation</th>
+      {% elif g.cle == 'camion' %}<th>Camion</th><th>Conducteur</th><th>Pelle</th><th>Destination</th>
+      {% elif g.cle == 'chargement' %}<th>Pelle / chargeuse</th><th>Opérateur</th><th>Front / gradin</th><th>Pattern</th><th>Matériau</th>
+      {% else %}<th>Engin</th><th>Opérateur</th><th>Zone de travail</th><th>Pattern</th>{% endif %}
+      <th>Consignes / HSE</th><th>Statut</th>{% if can_edit %}<th></th>{% endif %}
+    </tr></thead>
+    <tbody>{% for l in g.lignes %}<tr{% if l.statut == 'annule' %} style="opacity:.5;text-decoration:line-through"{% endif %}>
+      {% if g.cle == 'tir' %}<td><b>{{ l.pattern }}</b></td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.heure|default:"—" }}</td><td>{{ l.perimetre|default:"—" }}</td>
+      {% elif g.cle == 'camion' %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}</td><td>{{ l.pelle }}</td><td>{{ l.destination|default:"—" }}</td>
+      {% elif g.cle == 'chargement' %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}</td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.pattern|default:"—" }}</td><td>{% if l.materiau == 'minerai' %}Minerai{% elif l.materiau == 'sterile' %}Stérile{% else %}—{% endif %}</td>
+      {% else %}<td><b>{{ l.engin }}</b></td><td>{{ l.operateur|default:"—" }}</td><td>{{ l.emplacement|default:"—" }}</td><td>{{ l.pattern|default:"—" }}</td>{% endif %}
+      <td style="font-size:12px">{{ l.consignes }}{% if l.hse %}{% if l.consignes %}<br>{% endif %}<span style="color:#e06c66">⚠ {{ l.hse }}</span>{% endif %}</td>
+      <td>{% if can_edit %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="statut_ligne"><input type="hidden" name="lid" value="{{ l.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}">
+        <select name="statut" onchange="this.form.submit()">{% for k, lab in statuts %}<option value="{{ k }}" {% if k == l.statut %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></form>{% else %}{{ l.statut_label }}{% endif %}</td>
+      {% if can_edit %}<td>{% if prog.statut == 'brouillon' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="suppr_ligne"><input type="hidden" name="lid" value="{{ l.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}"><button class="btn" type="submit" title="Supprimer">✕</button></form>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p style="color:#7d8c9a;font-size:13px">Aucune affectation.</p>{% endif %}
+
+  {% if can_edit %}
+  <details style="margin-top:10px"><summary style="cursor:pointer;color:#f5b800">+ Ajouter</summary>
+  <form method="post" class="ge-form" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px">
+    {% csrf_token %}<input type="hidden" name="action" value="ligne"><input type="hidden" name="categorie" value="{{ g.cle }}"><input type="hidden" name="pid" value="{{ prog.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}">
+    {% if g.cle == 'tir' %}
+      <div><label>Pattern à tirer *</label><input name="pattern" required placeholder="P17-239-233-306"></div>
+      <div><label>Emplacement</label><input name="emplacement" placeholder="Fosse Nord · gradin 285"></div>
+      <div><label>Heure prévue</label><input type="time" name="heure"></div>
+      <div><label>Périmètre d'évacuation</label><input name="perimetre" placeholder="500 m personnel, 300 m engins"></div>
+    {% else %}
+      <div><label>{% if g.cle == 'camion' %}Camion{% elif g.cle == 'chargement' %}Pelle / chargeuse{% else %}Engin{% endif %} *</label><input list="pp-engins" name="engin" required></div>
+      <div><label>{% if g.cle == 'camion' %}Conducteur{% else %}Opérateur{% endif %}</label><input list="pp-staff" name="operateur"></div>
+      {% if g.cle == 'camion' %}
+        <div><label>Pelle *</label><input list="pp-pelles" name="pelle" required></div>
+        <div><label>Destination</label><input list="pp-dest" name="destination"></div>
+      {% else %}
+        <div><label>{% if g.cle == 'chargement' %}Front / gradin{% else %}Zone de travail{% endif %}</label><input name="emplacement" placeholder="Fosse Sud · gradin 270"></div>
+        <div><label>Pattern</label><input name="pattern" placeholder="P12-201"></div>
+        {% if g.cle == 'chargement' %}<div><label>Matériau</label><select name="materiau"><option value="">—</option><option value="minerai">Minerai</option><option value="sterile">Stérile</option></select></div>{% endif %}
+      {% endif %}
+    {% endif %}
+    <div><label>Consignes</label><input name="consignes"></div>
+    <div><label>Note HSE</label><input name="hse"></div>
+    <div style="align-self:end"><button class="btn" type="submit">Ajouter</button></div>
+  </form></details>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if can_edit %}
+<div class="content-card">
+  <details><summary style="cursor:pointer">Superviseur et notes du poste</summary>
+  <form method="post" class="ge-form" style="max-width:520px;margin-top:8px">{% csrf_token %}<input type="hidden" name="action" value="entete"><input type="hidden" name="pid" value="{{ prog.id }}"><input type="hidden" name="date" value="{{ jour }}"><input type="hidden" name="poste" value="{{ poste }}">
+    <label>Superviseur</label><input list="pp-staff" name="superviseur" value="{{ prog.superviseur }}">
+    <label>Notes</label><textarea name="notes" rows="3">{{ prog.notes }}</textarea>
+    <button class="btn" type="submit" style="margin-top:8px">Enregistrer</button></form></details>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

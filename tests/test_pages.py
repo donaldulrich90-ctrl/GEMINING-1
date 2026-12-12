@@ -140,6 +140,31 @@ assert j["totaux"]["sterile_t"] == 900 and j["totaux"]["voyages"] == 10 and j["e
 r = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12" % mine, **H)
 assert r.json()["totaux"]["sterile_t"] == 1350 and r.json()["poste"] == "journée"
 assert Client().get("/api/service/poste/?tenant=%s&date=12/12/2026" % mine, **H).status_code == 400
+assert r.json()["programmes"] == []
+
+# Programme de poste (mine) : saisie par la page, puis visible côté portail une fois publié.
+c = Client()
+login(c, "chef", "motdepasse1")
+U = "/app/programme-poste/"
+r = c.post(U, {"action": "creer", "date": "2026-12-12", "poste": "Jour", "superviseur": "SAWADOGO"})
+assert r.status_code == 302, r.status_code
+from core import programme_poste as _pp  # noqa: E402
+_pid = _pp.get(mine, "2026-12-12", "Jour")["id"]
+for f in ({"categorie": "chargement", "engin": "PE01", "emplacement": "Fosse Nord", "pattern": "P17-239", "materiau": "minerai"},
+          {"categorie": "camion", "engin": "DT01", "pelle": "PE01", "destination": "Concasseur"},
+          {"categorie": "tir", "pattern": "P20-100", "heure": "12:30"}):
+    f.update({"action": "ligne", "pid": _pid, "date": "2026-12-12", "poste": "Jour"})
+    assert c.post(U, f).status_code == 302, f
+for ui in ("v1", "v2"):
+    c.cookies["ge_ui"] = ui
+    r = c.get(U + "?date=2026-12-12&poste=Jour")
+    assert r.status_code == 200 and b"PE01" in r.content and b"P20-100" in r.content, ui
+r = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H)
+assert r.json()["programmes"] == [], "brouillon non publié"
+assert c.post(U, {"action": "publier", "pid": _pid, "date": "2026-12-12", "poste": "Jour"}).status_code == 302
+r = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H)
+_pr = r.json()["programmes"]
+assert len(_pr) == 1 and _pr[0]["statut"] == "publie" and len(_pr[0]["lignes"]) == 3, _pr
 
 if erreurs:
     print("\n".join(erreurs))

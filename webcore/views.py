@@ -1592,6 +1592,64 @@ def planification_view(request):
     return render(request, "planification.html", ctx)
 
 
+def programme_poste_view(request):
+    """Programme de poste de la mine : pelles par front, camions par pelle, tirs, auxiliaires."""
+    from core import programme_poste as pp
+    from core.staff import StaffManager
+    tid = _tenant(request)
+    can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
+    who = request.ge_user.get("user", "Système")
+    jour = (request.GET.get("date") or request.POST.get("date") or date.today().isoformat())[:10]
+    poste = pp._poste(request.GET.get("poste") or request.POST.get("poste")) or "Jour"
+    message = None
+    if request.method == "POST" and can_edit:
+        P = request.POST
+        a = P.get("action")
+        ok, msg = False, "Action inconnue."
+        if a == "creer":
+            src = None
+            if P.get("copier"):
+                prev = pp.precedent(tid, jour, poste)
+                src = prev["id"] if prev else None
+            ok, msg, _pid = pp.creer(tid, jour, poste, P.get("superviseur"), who, src)
+        elif a == "ligne":
+            ok, msg = pp.ajouter_ligne(tid, P.get("pid"), P)
+        elif a == "suppr_ligne":
+            ok, msg = pp.supprimer_ligne(tid, P.get("lid"))
+        elif a == "statut_ligne":
+            ok, msg = pp.statut_ligne(tid, P.get("lid"), P.get("statut"))
+        elif a == "entete":
+            ok, msg = pp.maj_entete(tid, P.get("pid"), P.get("superviseur"), P.get("notes"))
+        elif a in ("publier", "cloturer", "supprimer"):
+            ok, msg = pp.changer_statut(tid, P.get("pid"), a)
+        if ok:
+            from django.shortcuts import redirect
+            from urllib.parse import urlencode
+            request.session["pp_msg"] = msg
+            return redirect("/app/programme-poste/?" + urlencode({"date": jour, "poste": poste}))
+        message = "⚠ " + msg
+    message = message or request.session.pop("pp_msg", None)
+    prog = pp.get(tid, jour, poste)
+    machines = FleetManager(tid).machines
+    try:
+        staff = [e.name for e in StaffManager(tid).get_active_staff()]
+    except Exception:
+        staff = []
+    groupes = []
+    if prog:
+        for cle, lib in pp.CATEGORIES:
+            groupes.append({"cle": cle, "titre": lib, "lignes": [l for l in prog["lignes"] if l["categorie"] == cle]})
+    ctx = {
+        "jour": jour, "poste": poste, "postes": pp.POSTES, "prog": prog, "groupes": groupes,
+        "categories": pp.CATEGORIES, "statuts": [(k, pp.STATUT_LABELS[k]) for k in pp.STATUTS_LIGNE],
+        "statut_labels": pp.STATUT_LABELS, "precedent": pp.precedent(tid, jour, poste),
+        "machines": [{"id": m.id, "type": m.type, "model": m.model} for m in machines],
+        "pelles": [l["engin"] for l in (prog or {}).get("lignes", []) if l["categorie"] == "chargement" and l["statut"] != "annule"],
+        "staff": staff, "can_edit": can_edit and not (prog and prog["statut"] == "cloture"), "message": message,
+    }
+    return render(request, "programme_poste.html", ctx)
+
+
 def _besoins_load(tid):
     return storage.load_tenant_json(tid, "besoins", []) or []
 
@@ -2439,6 +2497,7 @@ def reseau_view(request):
 _VIEW_BY_SLUG = {
     "dashboard": dashboard_view,
     "planification": planification_view,
+    "programme-poste": programme_poste_view,
     "besoins": besoins_view,
     "cycles": cycles_view,
     "production": production_view,
