@@ -6,13 +6,72 @@
   <p>Flotte, santé du parc, planification, pannes et historique</p>
 </div>
 
-{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if message %}<div class="content-card" style="border-color:{% if message_erreur %}rgba(220,53,69,.5){% else %}rgba(245,184,0,.4){% endif %};">{% if message_erreur %}⚠️{% else %}✅{% endif %} {{ message }}</div>{% endif %}
 
 <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);">
   <div class="dashboard-kpi {% if nb_panne %}kpi-border-danger{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">🔴 En panne</div><div class="kpi-val">{{ nb_panne }}</div><div class="kpi-sub">{% if nb_panne %}Intervention requise{% else %}Parc opérationnel{% endif %}</div></div>
   <div class="dashboard-kpi {% if nb_scheduled %}kpi-border-warning{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">🔔 Maintenances planifiées</div><div class="kpi-val">{{ nb_scheduled }}</div><div class="kpi-sub">À venir</div></div>
   <div class="dashboard-kpi {% if nb_due %}kpi-border-warning{% else %}kpi-border-success{% endif %}"><div class="kpi-lab">⚙️ PM dues (H-mètre)</div><div class="kpi-val">{{ nb_due }}</div><div class="kpi-sub">Seuil H-mètre atteint</div></div>
 </div>
+
+{% if prestart.actif %}
+<div class="content-card ge-anomalies {% if prestart.inaptes %}ge-anomalies-critique{% elif prestart.a_confirmer %}ge-anomalies-attente{% endif %}">
+  <div class="ge-anomalies-tete">
+    <h3>🚜 Anomalies signalées par le Prestart{% if prestart.ouverts %} ({{ prestart.ouverts|length }}){% endif %}</h3>
+    <span>{% if prestart.a_confirmer %}{{ prestart.a_confirmer }} à confirmer{% if prestart.inaptes %}, dont {{ prestart.inaptes }} engin(s) inapte(s){% endif %}{% else %}Défauts relevés par les opérateurs avant le démarrage{% endif %}</span>
+  </div>
+  {% for a in prestart.ouverts %}
+  <div class="ge-anomalie{% if a.inapte and not a.pec_par %} ge-anomalie-critique{% endif %}">
+    <div class="ge-anomalie-ligne">
+      <div class="ge-anomalie-corps">
+        <div class="ge-anomalie-badges">
+          {% if a.inapte %}<span class="badge badge-panne">Engin inapte</span>{% else %}<span class="badge badge-other">Sous réserve</span>{% endif %}
+          <span class="badge ge-badge-neutre">{{ a.type }}</span>
+          {% if a.pec_par %}<span class="badge ge-badge-pec">Pris en charge</span>{% else %}<span class="badge ge-badge-attente">À confirmer</span>{% endif %}
+        </div>
+        <div class="ge-anomalie-engin"><strong>{{ a.equipement }}</strong>{% if a.modele or a.site %} <span>{{ a.modele }}{% if a.modele and a.site %} · {% endif %}{% if a.site %}site {{ a.site }}{% endif %}</span>{% endif %}</div>
+        <ul class="ge-anomalie-points">{% for p in a.points %}<li{% if p.critique %} class="critique"{% endif %}>{% if p.critique %}★{% else %}•{% endif %} {{ p.titre }}{% if p.defaut %} : {{ p.defaut }}{% endif %}</li>{% endfor %}</ul>
+        <div class="ge-anomalie-info">Prestart du {{ a.date }}{% if a.shift %} · poste {{ a.shift }}{% endif %} · {{ a.operateur }}</div>
+        {% if a.pec_par %}<div class="ge-anomalie-pec">🔧 Pris en charge par {{ a.pec_par }}{% if a.pec_le %} le {{ a.pec_le }}{% endif %}{% if a.pec_note %} — {{ a.pec_note }}{% endif %}</div>{% endif %}
+      </div>
+      {% if a.impression %}<a class="ge-lien-btn" href="{{ a.impression }}" target="_blank" rel="noopener">🖨 Fiche</a>{% endif %}
+    </div>
+    {% if can_edit %}
+    <div class="ge-anomalie-actions">
+      {% if not a.pec_par %}
+      <details class="ge-anomalie-form"><summary class="btn-primary">Prendre en charge</summary>
+        <form method="post" class="ge-form">{% csrf_token %}<input type="hidden" name="action" value="prestart_pec"><input type="hidden" name="fiche_id" value="{{ a.id }}">
+          <div class="ge-anomalie-champs">
+            <div><label>Intervenant</label><input type="text" name="par" value="{{ user_nom }}" maxlength="80" required></div>
+            <div><label>Engin de la flotte</label><select name="machine_id"><option value="">Aucun (engin hors flotte GEMining)</option>{% for id in machine_ids %}<option value="{{ id }}"{% if id == a.numero %} selected{% endif %}>{{ id }}</option>{% endfor %}</select></div>
+            <div><label>Intervention prévue le</label><input type="date" name="date" value="{{ today }}"></div>
+            <div><label>Note</label><input type="text" name="note" maxlength="400" placeholder="Diagnostic, pièce commandée…"></div>
+          </div>
+          <label class="ge-anomalie-panne"><input type="checkbox" name="panne" value="1"> Confirmer la panne : l'engin est arrêté (il passe « En panne » jusqu'à la réparation)</label>
+          <button class="btn-primary">Enregistrer la prise en charge</button>
+        </form>
+      </details>
+      {% endif %}
+      <details class="ge-anomalie-form"><summary class="btn-primary ge-btn-ok">✓ Réparé</summary>
+        <form method="post" class="ge-form">{% csrf_token %}<input type="hidden" name="action" value="prestart_repare"><input type="hidden" name="fiche_id" value="{{ a.id }}">
+          <div class="ge-anomalie-champs">
+            <div><label>Réparé par</label><input type="text" name="par" value="{% if a.lien.pris_par %}{{ a.lien.pris_par }}{% elif a.pec_par %}{{ a.pec_par }}{% else %}{{ user_nom }}{% endif %}" maxlength="80" required></div>
+            {% if a.lien.machine_id %}<div><label>Engin</label><p class="ge-anomalie-fixe">{{ a.lien.machine_id }}{% if a.lien.panne %} — remis en service{% endif %}</p></div>
+            {% else %}<div><label>Engin de la flotte</label><select name="machine_id"><option value="">Aucun (engin hors flotte GEMining)</option>{% for id in machine_ids %}<option value="{{ id }}"{% if id == a.numero %} selected{% endif %}>{{ id }}</option>{% endfor %}</select></div>{% endif %}
+            <div class="ge-anomalie-large"><label>Note</label><input type="text" name="note" maxlength="400" placeholder="Réparation faite, pièce remplacée…"></div>
+          </div>
+          <p class="ge-anomalie-aide">Le défaut est clôturé dans le Prestart (le chef le voit traité). Avec un engin de la flotte, la réparation entre dans son historique.</p>
+          <button class="btn-primary">Enregistrer la réparation</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+  </div>
+  {% empty %}<p class="ge-anomalie-aide" style="margin:0">Aucune anomalie en attente : tous les défauts signalés sont réparés.</p>
+  {% endfor %}
+</div>
+{% elif prestart.erreur %}<p class="ge-anomalie-aide" style="margin:0 0 12px">Anomalies du Prestart indisponibles pour le moment ({{ prestart.erreur }}).</p>
+{% endif %}
 
 <div class="subtab-group" data-sg="mnt">
   <div class="subtabs">

@@ -174,6 +174,43 @@ for ui in ("v1", "v2"):
 _pr = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H).json()["programmes"][0]
 assert any(l["categorie"] == "reparation" and l["aide"] == "KIENTEGA" for l in _pr["lignes"]) and "pannes" in _pr
 
+# Maintenance : anomalies signalées par le Prestart (Prestart simulé, sans réseau)
+from core import prestart as _ps  # noqa: E402
+from core.fleet import FleetManager as _FM  # noqa: E402
+_FM(mine).add_machine("DT-12", "777E", "Dumper", 90)
+_FID = "aaaaaaaa-0001"
+_ouverts = [{"id": _FID, "type": "engin", "equipement": "DT-12", "operateur": "Kaboré", "date": "2026-12-13", "shift": "Jour",
+             "statut": "INAPTE", "site_nom": "Fosse Nord", "points_nc": [{"titre": "Freins", "critique": True, "defaut": "Pédale molle"}],
+             "pec_le": None, "pec_par": None, "pec_note": None, "impression": "https://prestart.faeststore.com/imprimer?t=x",
+             "engin": {"numero": "DT-12", "categorie": "engin", "modele": "777E"}}]
+def _faux_prestart(chemin, params=None, corps=None, http=None, delai=4):
+    if corps is None:
+        return 200, {"ouverts": [dict(f) for f in _ouverts]}
+    f = next((o for o in _ouverts if chemin == "/api/service/fiches/%s/%s" % (o["id"], chemin.rsplit("/", 1)[-1])), None)
+    if not f:
+        return 404, {"erreur": "Fiche introuvable ou déjà traitée"}
+    if chemin.endswith("/pec"):
+        f.update(pec_le="2026-12-13T08:15:00", pec_par=corps["par"], pec_note=corps["note"])
+    else:
+        _ouverts.remove(f)
+    return 200, {"ok": True}
+_ps._appel = _faux_prestart
+c = Client(); login(c, "chef", "motdepasse1")
+for ui in ("v1", "v2"):
+    c.cookies["ge_ui"] = ui
+    r = c.get("/app/maintenance/")
+    assert r.status_code == 200 and "Anomalies signalées par le Prestart (1)".encode() in r.content, ui
+    assert b'<option value="DT-12" selected>' in r.content and b"Prendre en charge" in r.content and "Pédale molle".encode() in r.content, ui
+r = c.post("/app/maintenance/", {"action": "prestart_pec", "fiche_id": _FID, "par": "Ouattara", "machine_id": "DT-12", "panne": "1",
+                                 "date": "2026-12-14", "note": ""})
+assert r.status_code == 200 and "DT-12 déclaré en panne".encode() in r.content and "Pris en charge par Ouattara".encode() in r.content, r.content[-800:]
+assert _FM(mine).get("DT-12").status == "Panne"
+r = c.post("/app/maintenance/", {"action": "prestart_repare", "fiche_id": _FID, "par": "Ouattara", "note": "Purge faite"})
+assert r.status_code == 200 and "réparé et remis en service".encode() in r.content and "Aucune anomalie en attente".encode() in r.content
+assert _FM(mine).get("DT-12").status == "Active"
+r = c.post("/app/maintenance/", {"action": "prestart_repare", "fiche_id": _FID, "par": "Ouattara"})
+assert r.status_code == 200 and "Prestart : Défaut introuvable ou déjà réparé.".encode() in r.content
+
 if erreurs:
     print("\n".join(erreurs))
     sys.exit(1)

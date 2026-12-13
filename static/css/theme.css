@@ -501,3 +501,46 @@ h1, h2, h3, h4 { font-family: 'Oswald', 'Montserrat', sans-serif; font-weight: 7
 .ge-lien-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ge-gold);
   border-radius: 8px; color: var(--ge-gold); font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; }
 .ge-lien-btn:hover { background: rgba(245, 184, 0, 0.12); }
+
+/* --- Maintenance : anomalies signalées par le Prestart --------------- */
+.ge-anomalies { border-left: 4px solid var(--ge-success); }
+.ge-anomalies-attente { border-left-color: var(--ge-gold); }
+.ge-anomalies-critique { border-left-color: var(--ge-danger); }
+.ge-anomalies-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
+.ge-anomalies-tete h3 { margin: 0; }
+.ge-anomalies-tete span, .ge-anomalie-aide, .ge-anomalie-info { color: var(--ge-muted); font-size: 12.5px; }
+.ge-anomalie { border: 1px solid var(--ge-border); border-radius: 12px; padding: 14px 16px; margin-top: 10px; }
+.ge-anomalie-critique { border-color: var(--ge-danger); box-shadow: inset 3px 0 0 var(--ge-danger); }
+.ge-anomalie-ligne { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ge-anomalie-corps { flex: 1; min-width: 0; }
+.ge-anomalie-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ge-badge-neutre { background: rgba(255, 255, 255, 0.1); color: var(--ge-text); }
+.ge-badge-pec { background: rgba(37, 99, 235, 0.25); color: #9cc0ff; }
+.ge-badge-attente { background: rgba(245, 184, 0, 0.2); color: var(--ge-gold); }
+.ge-anomalie-engin strong { font-size: 17px; }
+.ge-anomalie-engin span { color: var(--ge-muted); font-size: 13px; }
+.ge-anomalie-points { list-style: none; margin: 6px 0; padding: 0; font-size: 14px; }
+.ge-anomalie-points li.critique { color: #ff8a95; font-weight: 700; }
+.ge-anomalie-pec { color: #7fb0ff; font-size: 12.5px; font-weight: 700; margin-top: 4px; }
+.ge-anomalie-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.ge-anomalie-form { flex: 1 1 100%; }
+.ge-anomalie-form summary { list-style: none; display: inline-flex; align-items: center; padding: 0 16px; min-height: 40px; margin: 0; font-size: 14px; }
+.ge-anomalie-form summary::-webkit-details-marker { display: none; }
+.ge-anomalie-form[open] summary { margin-bottom: 10px; }
+.ge-anomalie-actions .ge-anomalie-form:not([open]) { flex: 0 0 auto; }
+.ge-btn-ok { background: var(--ge-success); border-color: var(--ge-success); color: #fff; }
+.ge-anomalie-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.ge-anomalie-champs > div { display: flex; flex-direction: column; gap: 8px; }
+.ge-anomalie-large { grid-column: 1 / -1; }
+.ge-anomalie-fixe { margin: 0; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.ge-form label.ge-anomalie-panne { text-transform: none; letter-spacing: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; margin: 4px 0 0; }
+.ge-form label.ge-anomalie-panne input { width: auto; min-height: 0; }
+:root[data-theme="light"] .ge-badge-pec { color: #1d4ed8; }
+:root[data-theme="light"] .ge-anomalies .ge-form label { color: var(--ge-muted); }
+:root[data-theme="light"] .ge-anomalies .badge-panne { color: #b91c1c; background: rgba(220, 53, 69, 0.12); }
+:root[data-theme="light"] .ge-anomalies .badge-other { color: #c2410c; background: rgba(255, 107, 0, 0.12); }
+:root[data-theme="light"] .ge-badge-attente { color: #92400e; background: rgba(245, 184, 0, 0.25); }
+:root[data-theme="light"] .ge-badge-neutre { background: rgba(0, 0, 0, 0.06); }
+:root[data-theme="light"] .ge-anomalie-pec { color: #1d4ed8; }
+:root[data-theme="light"] .ge-anomalie-points li.critique { color: #b91c1c; }
+@media (max-width: 700px) { .ge-anomalie-champs { grid-template-columns: 1fr; } }
