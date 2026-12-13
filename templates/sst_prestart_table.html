@@ -1,0 +1,18 @@
+{% comment %}Tableau des fiches Prestart (volet SST) : lignes = liste de prestart.resume(), vide = texte sans fiche.{% endcomment %}
+<div style="overflow-x:auto;">
+  <table class="ge-table">
+    <thead><tr><th>Date</th><th>Poste</th><th>Fiche</th><th>Engin</th><th>Opérateur</th><th>Site</th><th>Résultat</th><th>Défauts</th><th></th></tr></thead>
+    <tbody>
+      {% for f in lignes %}
+      <tr>
+        <td style="white-space:nowrap">{{ f.date }}</td><td>{{ f.shift }}</td><td>{{ f.type }}</td><td><strong>{{ f.equipement }}</strong></td>
+        <td>{{ f.operateur }}</td><td>{{ f.site }}</td>
+        <td>{% if f.statut == "INAPTE" %}<span class="badge badge-panne">{{ f.statut_nom }}</span>{% else %}<span class="badge badge-other">{{ f.statut_nom }}</span>{% endif %}{% if f.traite_par %}<div style="font-size:11px;color:#A9BDB2">Traité par {{ f.traite_par }}</div>{% endif %}</td>
+        <td style="max-width:320px;font-size:12px">{% for d in f.defauts %}{{ d }}{% if not forloop.last %}<br>{% endif %}{% empty %}—{% endfor %}</td>
+        <td>{% if f.impression %}<a class="ge-lien-btn" href="{{ f.impression }}" target="_blank" rel="noopener">🖨 Imprimer</a>{% endif %}</td>
+      </tr>
+      {% empty %}<tr><td colspan="9" style="text-align:center;color:#A9BDB2;">{{ vide }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

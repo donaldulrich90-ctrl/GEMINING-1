@@ -1084,7 +1084,9 @@ def sst_view(request):
         "today": date.today().isoformat(), "this_month": date.today().strftime("%Y-%m"),
     }
     from core import securite as sec
-    ctx.update({"sec": sec.indicateurs(tid), "sec_classes": sec.CLASSES, "permis_types": sec.PERMIS_TYPES})
+    from core import prestart
+    ctx.update({"sec": sec.indicateurs(tid), "sec_classes": sec.CLASSES, "permis_types": sec.PERMIS_TYPES,
+                "prestart": prestart.resume(tid)})
     return render(request, "sst.html", ctx)
 
 

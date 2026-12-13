@@ -3,7 +3,7 @@
 {% block content %}
 <div class="dash-header">
   <h1>🦺 Santé &amp; sécurité (SST)</h1>
-  <p>Indicateurs (LTIFR, TRIFR, jours sans accident) · événements classés &amp; actions · permis de travail · fiches et contrôles conducteurs</p>
+  <p>Indicateurs (LTIFR, TRIFR, jours sans accident) · événements classés &amp; actions · permis de travail · Prestart (pré-démarrage des engins) · fiches et contrôles conducteurs</p>
 </div>
 
 {% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
@@ -111,6 +111,43 @@
   </table>
   </div>
   {% else %}<p style="color:#7d8c9a">Aucun événement classé.</p>{% endif %}
+</div>
+
+<h2 style="color:var(--ge-gold);font-size:16px;margin:18px 0 8px">🚜 Prestart — pré-démarrage des engins</h2>
+{% if prestart.actif %}
+<div class="content-card">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+    <p style="margin:0;color:#7d8c9a;font-size:13px">Fiches du {{ prestart.jour }}, remplies sur les téléphones des opérateurs. Chaque fiche s'imprime au format papier.</p>
+    <a class="btn-primary" style="display:inline-flex;align-items:center;padding:0 16px;text-decoration:none;margin-top:0" href="{{ prestart.portail }}" target="_blank" rel="noopener">Ouvrir le Prestart (espace chef)</a>
+  </div>
+  {% if prestart.abonnement == "grace" %}<p style="color:#f5b800;font-weight:700;margin:10px 0 0">Abonnement Prestart terminé : encore {{ prestart.jours_restants }} jour(s) d'utilisation. Contactez GOOD ENGINEERS pour le renouveler.</p>
+  {% elif prestart.abonnement == "bloque" %}<p style="color:#ff6b6b;font-weight:700;margin:10px 0 0">Abonnement Prestart suspendu : les opérateurs reprennent les fiches papier. Les fiches déjà reçues restent consultables.</p>{% endif %}
+  <div class="kpi-grid" style="margin-top:10px">
+    <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">📋 Fiches du jour</div><div class="kpi-val">{{ prestart.total }}</div><div class="kpi-sub">téléphones des opérateurs</div></div>
+    <div class="dashboard-kpi kpi-border-success"><div class="kpi-lab">✅ Aptes</div><div class="kpi-val">{{ prestart.aptes }}</div><div class="kpi-sub">démarrage autorisé</div></div>
+    <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">⚠ Sous réserve</div><div class="kpi-val">{{ prestart.reserves }}</div><div class="kpi-sub">accord du superviseur</div></div>
+    <div class="dashboard-kpi {% if prestart.inaptes %}kpi-border-danger{% else %}kpi-border-muted{% endif %}"><div class="kpi-lab">⛔ Inaptes</div><div class="kpi-val">{{ prestart.inaptes }}</div><div class="kpi-sub">engin arrêté</div></div>
+  </div>
+</div>
+<div class="content-card">
+  <h3>🔧 Défauts à traiter</h3>
+  {% include "sst_prestart_table.html" with lignes=prestart.ouverts vide="Aucun défaut en attente." %}
+</div>
+<div class="content-card">
+  <h3>📜 Fiches Prestart des 7 derniers jours</h3>
+  {% include "sst_prestart_table.html" with lignes=prestart.recentes vide="Aucune fiche sur la période." %}
+</div>
+{% else %}
+<div class="content-card">
+  <h3>Prestart numérique</h3>
+  {% if prestart.erreur %}<p style="color:#A9BDB2;margin:0">Le Prestart ne répond pas pour le moment ({{ prestart.erreur }}). Réessayez plus tard.</p>
+  {% else %}<p style="color:#A9BDB2;margin:0">Non activé pour votre entreprise. Avec le Prestart, les opérateurs remplissent la fiche sur leur téléphone, même sans réseau ; le résultat (apte, sous réserve, inapte) et les défauts arrivent ici, et chaque fiche s'imprime au format papier. Pour l'activer, contactez GOOD ENGINEERS.</p>{% endif %}
+</div>
+{% endif %}
+<div class="content-card">
+  <h3>🖨 Fiches papier (mode manuel)</h3>
+  <p style="color:#7d8c9a;font-size:13px;margin:0 0 10px">Sans téléphone, sans réseau ou en secours : imprimez les fiches vierges et faites-les remplir avant le démarrage.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">{% for v in prestart.vierges %}<a class="ge-lien-btn" href="{{ v.url }}" target="_blank" rel="noopener">🖨 Fiche {{ v.nom }}</a>{% endfor %}</div>
 </div>
 
 <h2 style="color:var(--ge-gold);font-size:16px;margin:18px 0 8px">🚧 Fiches SST &amp; contrôles conducteurs</h2>

@@ -496,3 +496,8 @@ h1, h2, h3, h4 { font-family: 'Oswald', 'Montserrat', sans-serif; font-weight: 7
   .ge-side-company b { color: var(--ge-text); font-size: 15px; }
   .ge-side-company span { color: var(--ge-muted); font-size: 12px; }
 }
+
+/* Liens en forme de bouton (impression des fiches Prestart, fiches papier) */
+.ge-lien-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ge-gold);
+  border-radius: 8px; color: var(--ge-gold); font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.ge-lien-btn:hover { background: rgba(245, 184, 0, 0.12); }
