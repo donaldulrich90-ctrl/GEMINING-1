@@ -82,3 +82,198 @@ def resume(tid, jours=7, get=None):
         out = {**base, "erreur": "Prestart injoignable"}
     _cache[tid] = (time.time() + DUREE_CACHE, out)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Maintenance : les défauts signalés par les opérateurs arrivent comme anomalies à confirmer.
+#  - prise en charge : intervenant, engin de la flotte (correspondance exacte de l'identifiant),
+#    date prévue ; la panne n'est déclarée que si l'atelier la confirme (l'engin est arrêté) ;
+#  - réparation : engin remis en service s'il avait été mis en panne pour ce défaut, sinon
+#    intervention ajoutée à l'historique ; défaut clôturé dans le Prestart (chef, volet SST).
+# ---------------------------------------------------------------------------
+import re as _re
+from datetime import date as _date, datetime as _datetime
+
+FICHE_ID = _re.compile(r"^[A-Za-z0-9-]{8,64}$")
+DATE_ISO = _re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+class Refus(Exception):
+    """Action refusée : le message est montré tel quel sur la page."""
+
+
+def _appel(chemin, params=None, corps=None, http=None, delai=4):
+    cle = os.environ.get("SERVICE_API_KEY", "")
+    if http is None:
+        import requests
+        http = requests
+    url = f"{PRESTART_BASE_URL}{chemin}"
+    entetes = {"X-Service-Key": cle}
+    r = http.get(url, params=params, headers=entetes, timeout=delai) if corps is None \
+        else http.post(url, json=corps, headers=entetes, timeout=delai)
+    try:
+        j = r.json()
+    except ValueError:
+        j = {}
+    return r.status_code, (j if isinstance(j, dict) else {})
+
+
+def _moment(iso):
+    try:
+        return _datetime.fromisoformat(str(iso).replace("Z", "+00:00")).strftime("%d/%m/%Y à %H:%M")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _table(conn):
+    conn.execute("""CREATE TABLE IF NOT EXISTS prestart_maintenance (
+        fiche_id TEXT PRIMARY KEY,
+        machine_id TEXT,
+        panne INTEGER DEFAULT 0,
+        date_prevue TEXT,
+        pris_par TEXT DEFAULT '',
+        pris_le TEXT,
+        repare_le TEXT)""")
+
+
+def _liens(tid):
+    from core.db import get_connection
+    with get_connection(tid) as conn:
+        _table(conn)
+        rows = conn.execute("SELECT * FROM prestart_maintenance WHERE repare_le IS NULL").fetchall()
+    return {r["fiche_id"]: dict(r) for r in rows}
+
+
+def _noter(tid, fiche_id, **champs):
+    from core.db import get_connection
+    with get_connection(tid) as conn:
+        _table(conn)
+        conn.execute("INSERT OR IGNORE INTO prestart_maintenance (fiche_id) VALUES (?)", (fiche_id,))
+        noms = sorted(champs)
+        conn.execute("UPDATE prestart_maintenance SET " + ", ".join(f"{n} = ?" for n in noms) + " WHERE fiche_id = ?",
+                     [champs[n] for n in noms] + [fiche_id])
+
+
+def _anomalie(f):
+    engin = f.get("engin") or {}
+    points = [{"titre": str(p.get("titre") or ""), "defaut": str(p.get("defaut") or ""), "critique": bool(p.get("critique"))}
+              for p in (f.get("points_nc") or [])]
+    return {
+        "id": f.get("id"), "type": NOMS_TYPES.get(f.get("type"), f.get("type") or ""),
+        "equipement": f.get("equipement") or "", "numero": engin.get("numero") or f.get("equipement") or "",
+        "modele": engin.get("modele") or "", "site": f.get("site_nom") or "",
+        "inapte": f.get("statut") == "INAPTE", "points": points,
+        "resume": " ; ".join(p["titre"] + (f" : {p['defaut']}" if p["defaut"] else "") for p in points) or "défaut signalé",
+        "date": _jour(f.get("date")), "shift": f.get("shift") or "", "operateur": f.get("operateur") or "",
+        "pec_par": f.get("pec_par") or "", "pec_le": _moment(f.get("pec_le")) if f.get("pec_le") else "",
+        "pec_note": f.get("pec_note") or "", "impression": _lien(f.get("impression")),
+    }
+
+
+def anomalies(tid, http=None):
+    """Défauts à traiter du tenant pour la page Maintenance (toujours un dict, jamais d'exception)."""
+    out = {"actif": False, "erreur": None, "ouverts": [], "a_confirmer": 0, "inaptes": 0}
+    if not os.environ.get("SERVICE_API_KEY") or not tid or tid == "default":
+        return out
+    try:
+        code, j = _appel("/api/service/defauts", params={"mine": tid}, http=http)
+    except Exception:  # noqa: BLE001 — réseau, délai dépassé : la page s'affiche quand même
+        return {**out, "erreur": "Prestart injoignable"}
+    if code == 404:
+        return out
+    if code != 200:
+        return {**out, "erreur": j.get("erreur") or f"erreur {code}"}
+    liens = _liens(tid)
+    ouverts = []
+    for f in j.get("ouverts") or []:
+        if FICHE_ID.match(str(f.get("id") or "")):
+            a = _anomalie(f)
+            a["lien"] = liens.get(a["id"])
+            ouverts.append(a)
+    return {**out, "actif": True, "ouverts": ouverts,
+            "a_confirmer": sum(1 for a in ouverts if not a["pec_par"]),
+            "inaptes": sum(1 for a in ouverts if a["inapte"] and not a["pec_par"])}
+
+
+def _ouverte(tid, fiche_id, http):
+    r = anomalies(tid, http=http)
+    if not r["actif"]:
+        raise Refus(r["erreur"] or "Le Prestart n'est pas activé pour votre entreprise.")
+    a = next((o for o in r["ouverts"] if o["id"] == fiche_id), None)
+    if not a:
+        raise Refus("Défaut introuvable ou déjà réparé.")
+    return a
+
+
+def _engin(fleet, machine_id):
+    mid = (machine_id or "").strip()
+    if not mid:
+        return "", None
+    m = fleet.get(mid)  # correspondance exacte de l'identifiant, jamais approchée
+    if not m:
+        raise Refus(f"Engin {mid} inconnu dans la flotte.")
+    return mid, m
+
+
+def _suivi(tid, fiche_id, action, par, note, http):
+    code, j = _appel(f"/api/service/fiches/{fiche_id}/{action}", corps={"mine": tid, "par": par, "note": note}, http=http, delai=8)
+    if code != 200:
+        raise Refus(j.get("erreur") or f"Prestart : erreur {code}")
+    _cache.pop(tid, None)  # le volet SST relit le Prestart
+
+
+def prendre_en_charge(tid, fiche_id, par, note="", machine_id="", panne=False, date_prevue="", fleet=None, http=None):
+    """Prise en charge d'un défaut par l'atelier. Renvoie le message de la page ; Refus si impossible."""
+    par, note, date_prevue = (par or "").strip()[:80], (note or "").strip()[:400], (date_prevue or "").strip()
+    if not FICHE_ID.match(fiche_id or ""):
+        raise Refus("Fiche invalide.")
+    if not par:
+        raise Refus("Indiquez qui prend le défaut en charge.")
+    if date_prevue and not DATE_ISO.match(date_prevue):
+        raise Refus("Date prévue invalide.")
+    mid, _ = _engin(fleet, machine_id)
+    if panne and not mid:
+        raise Refus("Choisissez l'engin de la flotte à déclarer en panne.")
+    a = _ouverte(tid, fiche_id, http)
+    if panne and (_liens(tid).get(fiche_id) or {}).get("panne"):
+        raise Refus("La panne est déjà déclarée pour ce défaut.")
+    parties = []
+    if panne:
+        parties.append(f"Panne confirmée sur {mid}")
+    if date_prevue:
+        parties.append(f"intervention prévue{f' sur {mid}' if mid and not panne else ''} le {_jour(date_prevue)}")
+    elif mid and not panne:
+        parties.append(f"intervention sur {mid}")
+    if note:
+        parties.append(note)
+    texte = " — ".join(parties)
+    _suivi(tid, fiche_id, "pec", par, texte[:1].upper() + texte[1:], http)
+    if panne:
+        fleet.report_breakdown(mid, f"Prestart : {a['resume']}"[:200])
+    _noter(tid, fiche_id, machine_id=mid or None, panne=1 if panne else 0, date_prevue=date_prevue or None,
+           pris_par=par, pris_le=_datetime.now().isoformat(timespec="seconds"))
+    return f"Défaut de {a['equipement']} pris en charge" + (f" : {mid} déclaré en panne." if panne else ".")
+
+
+def reparer(tid, fiche_id, par, note="", machine_id="", fleet=None, http=None):
+    """Réparation : engin remis en service ou intervention à l'historique, défaut clôturé dans le Prestart."""
+    par, note = (par or "").strip()[:80], (note or "").strip()[:400]
+    if not FICHE_ID.match(fiche_id or ""):
+        raise Refus("Fiche invalide.")
+    if not par:
+        raise Refus("Indiquez qui a réparé.")
+    lien = _liens(tid).get(fiche_id) or {}
+    mid, m = _engin(fleet, lien.get("machine_id") or machine_id)
+    a = _ouverte(tid, fiche_id, http)
+    _suivi(tid, fiche_id, "traiter", par, note or "Réparé", http)
+    notes = f"Prestart {a['equipement']} — {a['resume']}" + (f" — {note}" if note else "")
+    if m is not None and lien.get("panne") and m.status == "Panne":
+        fleet.repair_machine(mid, par, notes)  # remise en service, panne close, historique « Réparation »
+        message = f"{mid} réparé et remis en service ; défaut clôturé dans le Prestart."
+    elif m is not None:
+        fleet._save_maintenance_to_db(mid, "Réparation (Prestart)", _date.today(), par, m.engine_hours, notes)
+        message = f"Réparation de {mid} ajoutée à l'historique ; défaut clôturé dans le Prestart."
+    else:
+        message = f"Défaut de {a['equipement']} réparé ; clôturé dans le Prestart."
+    _noter(tid, fiche_id, machine_id=mid or None, repare_le=_datetime.now().isoformat(timespec="seconds"))
+    return message

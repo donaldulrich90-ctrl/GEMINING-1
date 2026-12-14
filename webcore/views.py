@@ -326,9 +326,11 @@ def carburant_view(request):
 # ---------------------------------------------------------------------------
 def maintenance_view(request):
     from datetime import date, datetime
+    from core import prestart
     tid = _tenant(request)
     manager = FleetManager(tid)
     message = None
+    message_erreur = False
     can_edit = request.ge_user.get("permissions", {}).get("can_modify_data", False) is not False
 
     if request.method == "POST" and can_edit:
@@ -367,6 +369,18 @@ def maintenance_view(request):
         elif action == "remove_machine":
             manager.remove_machine(mid)
             message = f"Engin {mid} retiré de la flotte."
+        elif action in ("prestart_pec", "prestart_repare"):
+            # anomalie signalée par le Prestart : prise en charge par l'atelier, puis réparation
+            fid = request.POST.get("fiche_id", "")
+            par = (request.POST.get("par") or "").strip() or who
+            try:
+                if action == "prestart_pec":
+                    message = prestart.prendre_en_charge(tid, fid, par, request.POST.get("note", ""), request.POST.get("machine_id", ""),
+                                                         request.POST.get("panne") == "1", request.POST.get("date", ""), fleet=manager)
+                else:
+                    message = prestart.reparer(tid, fid, par, request.POST.get("note", ""), request.POST.get("machine_id", ""), fleet=manager)
+            except prestart.Refus as e:
+                message, message_erreur = f"Prestart : {e}", True
         manager = FleetManager(tid)
 
     today = date.today()
@@ -391,7 +405,8 @@ def maintenance_view(request):
         except (TypeError, ValueError):
             h["date_fmt"] = h["date_maintenance"]
     ctx = {
-        "message": message, "can_edit": can_edit, "health": health,
+        "message": message, "message_erreur": message_erreur, "can_edit": can_edit, "health": health,
+        "prestart": prestart.anomalies(tid), "user_nom": request.ge_user.get("user", ""),
         "machine_ids": [m.id for m in manager.machines],
         "nb_scheduled": len(scheduled), "nb_panne": len(en_panne), "nb_due": len(pm_due),
         "scheduled": scheduled, "history": history, "today": today.strftime("%Y-%m-%d"),
