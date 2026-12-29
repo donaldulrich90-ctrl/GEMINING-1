@@ -23,7 +23,10 @@ from core import storage, reseau  # noqa: E402
 from core.auth import get_user_manager  # noqa: E402
 from core.permissions import TABS  # noqa: E402
 
-um = get_user_manager()  # base vide → comptes de démarrage
+MDP = "essai-gestionnaire-1"
+os.environ["MINE_ADMIN_PASSWORD"] = MDP
+um = get_user_manager()  # base vide → un seul compte de démarrage
+assert [u["user"] for u in um.users_db] == ["gestionnaire"]
 mine = storage.create_tenant("Mine Test", "mine-test", type_mine="ciel_ouvert")
 storage.update_tenant(mine, {"profil": "mine"})
 um.add_user("chef", "motdepasse1", "Administrateur", tenant_id=mine)
@@ -56,7 +59,7 @@ for ui in ("v1", "v2"):
 
 # Console (Gestionnaire, compte de démarrage) + sauvegarde
 c = Client()
-login(c, "gestionnaire", "ge-plateforme")
+login(c, "gestionnaire", MDP)
 for url in ("/console/",):
     r = c.get(url)
     if r.status_code != 200:
@@ -92,7 +95,7 @@ assert reseau.is_child(mine, st)
 
 # Dropbox : bouton de connexion → autorisation Dropbox avec « state » ; retour falsifié refusé
 os.environ.update({"GE_DROPBOX_APP_KEY": "cle-test", "GE_DROPBOX_APP_SECRET": "secret-test"})
-g = Client(); login(g, "gestionnaire", "ge-plateforme")
+g = Client(); login(g, "gestionnaire", MDP)
 assert b"Connecter Dropbox" in g.get("/console/").content
 r = g.get("/console/dropbox/connecter")
 assert r.status_code == 302 and r["Location"].startswith("https://www.dropbox.com/oauth2/authorize") and "client_id=cle-test" in r["Location"]

@@ -91,7 +91,7 @@ Variables d'environnement utiles :
 - **SST** — fiches sécurité (Take 5, JHA, incidents, near-miss…) et contrôles conducteurs (inspection véhicule, Take 5, test de frein) avec synthèse par conducteur ; persisté dans `collaboration/sst_records.json` et `sst_driver_checks.json` (mêmes fichiers que l'ancienne app).
 - **Messagerie** — messages d'équipe et directs, communiqués (admin), et **bandeau défilant** en haut de toutes les pages ; persisté dans `collaboration/messages.json` et `banner_annonce.json`.
 - **Validation Opérateur** — l'opérateur de chargement valide un chargement (camion, matériau, teneur, destination) → notification aux opérateurs de transport qui l'acquittent ; persisté dans `operator_notifications.json`.
-- **Console Gestionnaire** (plateforme SaaS) — page dédiée au rôle Gestionnaire (`gestionnaire` / `ge-plateforme`) : liste des entreprises clientes, **création d'un client** (entreprise + compte admin + base isolée), modification, suspension/activation et suppression.
+- **Console Gestionnaire** (plateforme SaaS) — page dédiée au rôle Gestionnaire (`gestionnaire`) : liste des entreprises clientes, **création d'un client** (entreprise + compte admin + base isolée), modification, suspension/activation et suppression.
 
 **La migration est complète : les 14 onglets + la console plateforme sont portés.**
 
