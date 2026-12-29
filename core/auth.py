@@ -3,6 +3,9 @@
 Sans dépendance Streamlit : lit/écrit app_database.json via core.storage.
 Les mots de passe restent hachés en SHA-256 (compatibles avec l'ancienne base).
 """
+import os
+import secrets
+
 from .security import hash_password, is_hashed
 from .storage import get_database, save_database, safe_tenant_id
 
@@ -66,14 +69,19 @@ DEFAULT_PERMISSIONS = {
     },
 }
 
-# Comptes créés au premier démarrage si la base est vide (mots de passe en clair
-# → hachés à la première sauvegarde, comme dans l'ancienne app).
-_BOOTSTRAP_USERS = [
-    {"user": "admin", "pass": "admin", "role": "Administrateur", "tenant_id": "default"},
-    {"user": "gestionnaire", "pass": "ge-plateforme", "role": "Gestionnaire", "tenant_id": "__platform__"},
-    {"user": "rh", "pass": "rh", "role": "RH", "tenant_id": "default"},
-    {"user": "visiteur", "pass": "visiteur", "role": "Invite", "tenant_id": "default"},
-]
+def _bootstrap_users_list():
+    """Premier compte, créé seulement si la base est vide : l'administrateur plateforme.
+
+    Aucun mot de passe dans le code : MINE_ADMIN_PASSWORD s'il est fourni, sinon un
+    mot de passe aléatoire affiché une seule fois dans les journaux du serveur.
+    Les autres comptes se créent ensuite dans l'application.
+    """
+    name = (os.environ.get("MINE_ADMIN_USERNAME") or "gestionnaire").strip() or "gestionnaire"
+    password = (os.environ.get("MINE_ADMIN_PASSWORD") or "").strip()
+    if not password:
+        password = secrets.token_urlsafe(15)
+        print(f"🔑 Base vide : compte « {name} » créé, mot de passe provisoire : {password} — à changer après connexion.", flush=True)
+    return [{"user": name, "pass": hash_password(password), "role": "Gestionnaire", "tenant_id": "__platform__"}]
 
 
 class UserManager:
@@ -103,7 +111,7 @@ class UserManager:
         else:
             self.users_db = [
                 {**u, "permissions": self.default_permissions[u["role"]].copy()}
-                for u in _BOOTSTRAP_USERS
+                for u in _bootstrap_users_list()
             ]
             self.persist_users()
         self._migrate_users()
