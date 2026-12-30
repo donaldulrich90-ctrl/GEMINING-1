@@ -18,6 +18,7 @@ NAV_GROUPS = [
     ("Opérations", [
         ("production", "Production"),
         ("cycles", "Performance des engins"),
+        ("heures-engins", "Heures des engins"),
         ("souterrain", "Exploitation souterraine"),
         ("carriere", "Carrière"),
         ("carte", "Carte"),

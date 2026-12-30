@@ -2516,6 +2516,86 @@ def reseau_view(request):
     return render(request, "reseau.html", ctx)
 
 
+def heures_engins_view(request):
+    """Heures par engin et par mois : reprise d'un tableau Excel, dumpers créés, contrat à l'heure."""
+    from core import heures_engins as he
+    from datetime import date
+    tid = _tenant(request)
+    perms = request.ge_user.get("permissions", {}) or {}
+    can_edit = perms.get("can_modify_data", False) is not False
+    voit_ca = bool(perms.get("finance"))
+    peut_creer = bool(perms.get("maintenance"))
+    who = request.ge_user.get("user", "Système")
+    message = error = apercu = None
+    source = ""
+
+    def _num(v):
+        n = he._nombre(v)
+        return n if n is not None and n >= 0 else None
+
+    def _an(v):
+        return int(v) if str(v or "").isdigit() and 2000 <= int(v) <= 2100 else None
+
+    if request.method == "POST" and can_edit:
+        action = request.POST.get("action")
+        if action == "analyser":
+            f, texte = request.FILES.get("fichier"), request.POST.get("texte") or ""
+            try:
+                if f:
+                    if f.size > he.MAX_OCTETS:
+                        raise ValueError("Fichier trop lourd (5 Mo maximum).")
+                    feuilles, source = he.lire_xlsx(f.read()), f.name
+                elif texte.strip():
+                    feuilles, source = he.lire_texte(texte), "Tableau collé"
+                else:
+                    raise ValueError("Choisissez un fichier Excel ou collez le tableau.")
+                blocs, ignores = he.analyser(feuilles, _an(request.POST.get("annee")))
+                if not blocs:
+                    error = ("Ce fichier ne contient que des tableaux de métrage : ils vont dans le volet forage." if ignores else
+                             "Aucun tableau d'heures reconnu. Il faut une case « MOIS », les engins à droite et les mois en dessous.")
+                elif any(not b["annee"] for b in blocs):
+                    error = "L'année n'est pas écrite dans le titre du tableau : indiquez-la, puis relancez."
+                else:
+                    apercu = he.apercu(tid, blocs)
+                    if apercu is None:
+                        error = "Aucune heure trouvée dans ce tableau."
+                    else:
+                        apercu["ignores"] = ignores
+            except ValueError as e:
+                error = str(e)
+        elif action == "enregistrer":
+            try:
+                donnees = json.loads(request.POST.get("donnees") or "[]")
+            except ValueError:
+                donnees = []
+            creer = {}
+            if peut_creer:
+                for i in request.POST.getlist("creer"):
+                    if i.isdigit() and request.POST.get("nom_" + i):
+                        creer[request.POST["nom_" + i]] = {"modele": (request.POST.get("modele_" + i) or "").strip()[:60],
+                                                           "capacite": _num(request.POST.get("capacite_" + i)) or 0}
+            ok, msg = he.enregistrer(tid, donnees, creer, FleetManager(tid), request.POST.get("source"), who,
+                                     priorite=request.POST.get("priorite") == "1")
+            message, error = (msg, None) if ok else (None, msg)
+        elif action == "taux" and voit_ca and _an(request.POST.get("annee")):
+            taux = {request.POST["nom_" + i]: _num(request.POST.get("taux_" + i)) for i in request.POST.getlist("ligne") if request.POST.get("nom_" + i)}
+            he.enregistrer_taux(tid, int(request.POST["annee"]), taux, request.POST.get("devise"))
+            message = "Taux horaires %s enregistrés." % request.POST["annee"]
+        elif action == "supprimer" and _an(request.POST.get("annee")):
+            n = he.supprimer_annee(tid, int(request.POST["annee"]))
+            message = "Totaux repris de %s supprimés (%d). Les saisies de poste ne changent pas." % (request.POST["annee"], n)
+
+    annees = he.annees_disponibles(tid)
+    annee = _an(request.GET.get("annee")) or _an(request.POST.get("annee")) or (annees[0] if annees else date.today().year)
+    ctx = {
+        "message": message, "error": error, "can_edit": can_edit, "voit_ca": voit_ca, "peut_creer": peut_creer,
+        "apercu": apercu, "source": source, "annees": annees, "annee": annee, "syn": he.synthese(tid, annee),
+        "devises": list(he.DEVISES.items()), "annee_texte": str(annee), "annee_prec": str(annee - 1),
+        "nav_tabs": authorized_tabs(request.ge_user, _mine_type(request), _profil(request)),
+    }
+    return render(request, "heures_engins.html", ctx)
+
+
 _VIEW_BY_SLUG = {
     "dashboard": dashboard_view,
     "planification": planification_view,
@@ -2523,6 +2603,7 @@ _VIEW_BY_SLUG = {
     "besoins": besoins_view,
     "cycles": cycles_view,
     "production": production_view,
+    "heures-engins": heures_engins_view,
     "usine": usine_view,
     "souterrain": souterrain_view,
     "carriere": carriere_view,

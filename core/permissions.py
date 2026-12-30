@@ -14,6 +14,7 @@ TABS = [
     ("EXPRESSION DE BESOIN", "📝 BESOINS",     "dashboard",            "besoins"),
     ("CYCLES",               "🔄 CYCLES",      "cycles",               "cycles"),
     ("PRODUCTION",           "🚚 PRODUCTION",  "cycles",               "production"),
+    ("HEURES ENGINS",        "⏱ HEURES",       "cycles",               "heures-engins"),
     ("EXPLOITATION SOUT.",   "⛏ SOUTERRAIN",  "cycles",               "souterrain"),
     ("CARRIÈRE",             "🏔 CARRIÈRE",    "cycles",               "carriere"),
     ("USINE",                "🏭 USINE",       "cycles",               "usine"),
