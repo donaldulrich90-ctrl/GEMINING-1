@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Heures des engins — GOOD ENGINEERS OS{% endblock %}
+{% block content %}
+<style>
+  .he-num td, .he-num th { text-align:right; white-space:nowrap; }
+  .he-num td:first-child, .he-num th:first-child { text-align:left; }
+  .he-num.serre td, .he-num.serre th { padding:7px 6px; font-size:12.5px; }
+  .he-saisi { text-decoration:underline dotted; text-underline-offset:3px; }
+  .he-champ { background:var(--ge-input-bg,#0f1a24); color:inherit; border:1px solid var(--ge-border); border-radius:8px; padding:7px 9px; }
+  .he-note { font-size:12.5px; opacity:.8; margin:8px 0 0; }
+</style>
+<div class="dash-header">
+  <h1>⏱ Heures des engins</h1>
+  <p>Heures par engin et par mois · reprise d'un tableau Excel · contrat à l'heure</p>
+</div>
+
+{% if message %}<div class="content-card" style="border-color:rgba(245,184,0,.4);">✅ {{ message }}</div>{% endif %}
+{% if error %}<div class="content-card" style="border-color:rgba(224,108,108,.5);color:#e06c6c">⚠️ {{ error }}</div>{% endif %}
+
+{% if apercu %}
+<form method="post" class="content-card" id="he-apercu" style="border-color:rgba(245,184,0,.6)">
+  {% csrf_token %}<input type="hidden" name="action" value="enregistrer"><input type="hidden" name="source" value="{{ source }}">
+  <input type="hidden" name="donnees" value="{{ apercu.donnees }}">
+  <h3>Contrôle avant enregistrement — {{ source }}</h3>
+  {% if apercu.ignores %}<p class="he-note">{{ apercu.ignores }} tableau(x) de métrage ignoré(s) : ils vont dans le volet forage.</p>{% endif %}
+  {% if apercu.alertes %}<div style="border:1px solid rgba(245,184,0,.5);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:13px">{% for a in apercu.alertes %}<div>⚠️ {{ a }}</div>{% endfor %}</div>{% endif %}
+  <div style="overflow-x:auto"><table class="ge-table he-num"><thead><tr><th>Engin</th>{% for a in apercu.annees %}<th>{{ a }} (h)</th>{% endfor %}<th style="text-align:left">Flotte</th><th>Modèle</th><th>Capacité (t)</th></tr></thead><tbody>
+    {% for e in apercu.engins %}<tr><td><strong>{{ e.id }}</strong></td>{% for v in e.par_an %}<td>{% if v %}{{ v|floatformat:"-2g" }}{% else %}—{% endif %}</td>{% endfor %}
+      {% if e.existe or not peut_creer %}<td style="text-align:left">{% if e.existe %}✅ déjà dans la flotte{% else %}hors flotte{% endif %}</td><td></td><td></td>
+      {% else %}<td style="text-align:left"><input type="hidden" name="nom_{{ forloop.counter }}" value="{{ e.id }}"><label><input type="checkbox" name="creer" value="{{ forloop.counter }}"{% if e.cocher %} checked{% endif %}> créer ce dumper</label></td>
+      <td><input class="he-champ" name="modele_{{ forloop.counter }}" placeholder="Facultatif" style="width:120px"></td><td><input class="he-champ" name="capacite_{{ forloop.counter }}" type="number" min="0" step="0.1" placeholder="Ex. 40" style="width:80px"></td>{% endif %}</tr>{% endfor %}
+    <tr style="font-weight:700"><td>Total</td>{% for v in apercu.totaux %}<td>{{ v|floatformat:"-2g" }}</td>{% endfor %}<td></td><td></td><td></td></tr>
+  </tbody></table></div>
+  <p class="he-note">Les engins sans heures en {{ apercu.derniere }} ne sont pas cochés : un dumper parti du site ferait baisser la disponibilité de la flotte. Leurs heures sont gardées dans tous les cas.</p>
+  {% if apercu.conflits %}<p style="margin:12px 0"><label><input type="checkbox" name="priorite" value="1"> Certains mois ont déjà des saisies de poste ({{ apercu.conflits|length }}) : utiliser le total du fichier pour ces mois.</label></p>{% endif %}
+  <div style="display:flex;gap:10px;margin-top:14px"><button class="btn-primary" style="width:auto;padding:10px 18px">💾 Enregistrer ces heures</button><a href="?" class="he-champ" style="padding:10px 16px;text-decoration:none">Annuler</a></div>
+</form>
+{% endif %}
+
+{% if annees %}
+<form method="get" style="margin:0 0 14px;display:flex;gap:10px;align-items:center"><label for="he-annee">Année</label>
+  <select id="he-annee" name="annee" class="he-champ" onchange="this.form.submit()">{% for a in annees %}<option value="{{ a|stringformat:"d" }}"{% if a == annee %} selected{% endif %}>{{ a|stringformat:"d" }}</option>{% endfor %}</select></form>
+{% endif %}
+
+{% if syn.lignes %}
+<div class="kpi-grid">
+  <div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">⏱ Heures {{ annee_texte }}</div><div class="kpi-val">{{ syn.total|floatformat:"-2g" }}</div><div class="kpi-sub">heures</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">🚚 Engins</div><div class="kpi-val">{{ syn.nb_engins }}</div><div class="kpi-sub">ayant travaillé dans l'année</div></div>
+  <div class="dashboard-kpi kpi-border-muted"><div class="kpi-lab">📊 Moyenne</div><div class="kpi-val">{{ syn.moyenne|floatformat:"-1g" }}</div><div class="kpi-sub">h par engin et par mois travaillé</div></div>
+  {% if voit_ca %}<div class="dashboard-kpi kpi-border-accent"><div class="kpi-lab">💰 Chiffre d'affaires</div><div class="kpi-val">{% if syn.ca is not None %}{{ syn.ca|floatformat:"0g" }} {{ syn.symbole }}{% else %}—{% endif %}</div><div class="kpi-sub">{% if syn.sans_taux %}{{ syn.sans_taux|floatformat:"-2g" }} h sans taux horaire{% else %}heures × taux horaire{% endif %}</div></div>{% endif %}
+</div>
+
+<div class="content-card"><h3>Heures par engin et par mois — {{ annee_texte }}</h3>
+  <div style="overflow-x:auto"><table class="ge-table he-num serre"><thead><tr><th>Engin</th>{% for m in syn.mois %}<th>{{ m }}</th>{% endfor %}<th>Total</th></tr></thead><tbody>
+    {% for l in syn.lignes %}<tr><td><strong>{{ l.id }}</strong></td>{% for c in l.cellules %}<td>{% if c %}<span{% if not c.repris %} class="he-saisi" title="Saisies de poste"{% endif %}>{{ c.h|floatformat:"-2g" }}</span>{% endif %}</td>{% endfor %}<td><strong>{{ l.total|floatformat:"-2g" }}</strong></td></tr>{% endfor %}
+    <tr style="font-weight:700"><td>Total</td>{% for v in syn.par_mois %}<td>{% if v %}{{ v|floatformat:"-2g" }}{% endif %}</td>{% endfor %}<td>{{ syn.total|floatformat:"-2g" }}</td></tr>
+  </tbody></table></div>
+  <p class="he-note">{% if syn.repris %}Totaux mensuels repris de : {{ syn.sources|join:", " }}. {% endif %}Les mois soulignés viennent des saisies de poste. Un mois ne compte jamais deux fois.</p>
+</div>
+
+{% if voit_ca %}
+<form method="post" class="content-card" id="he-taux">{% csrf_token %}<input type="hidden" name="action" value="taux"><input type="hidden" name="annee" value="{{ annee_texte }}">
+  <h3>💰 Contrat à l'heure — {{ annee_texte }}</h3>
+  <div style="overflow-x:auto"><table class="ge-table he-num"><thead><tr><th>Engin</th><th>Heures</th><th>Taux horaire</th><th>Chiffre d'affaires</th></tr></thead><tbody>
+    {% for l in syn.lignes %}<tr><td><strong>{{ l.id }}</strong></td><td>{{ l.total|floatformat:"-2g" }}</td>
+      <td>{% if can_edit and l.repris %}<input type="hidden" name="ligne" value="{{ forloop.counter }}"><input type="hidden" name="nom_{{ forloop.counter }}" value="{{ l.id }}"><input class="he-champ he-taux" name="taux_{{ forloop.counter }}" inputmode="decimal" value="{% if l.taux %}{{ l.taux|floatformat:"-2u" }}{% endif %}" style="width:110px;text-align:right">{% elif l.taux %}{{ l.taux|floatformat:"-2g" }}{% else %}—{% endif %}</td>
+      <td>{% if l.ca is not None %}{{ l.ca|floatformat:"0g" }} {{ syn.symbole }}{% else %}—{% endif %}</td></tr>{% endfor %}
+    <tr style="font-weight:700"><td>Total</td><td>{{ syn.total|floatformat:"-2g" }}</td><td></td><td>{% if syn.ca is not None %}{{ syn.ca|floatformat:"0g" }} {{ syn.symbole }}{% else %}—{% endif %}</td></tr>
+  </tbody></table></div>
+  {% if can_edit %}<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px">
+    <label>Devise <select name="devise" class="he-champ">{% for c, s in devises %}<option value="{{ c }}"{% if c == syn.devise %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label>Même taux pour tous <input class="he-champ" inputmode="decimal" style="width:100px" oninput="var v=this.value;document.querySelectorAll('.he-taux').forEach(function(e){e.value=v})"></label>
+    <button class="btn-primary" style="width:auto;padding:9px 16px">Enregistrer les taux</button></div>
+  <p class="he-note">Aucun taux n'est proposé : mettez celui de votre contrat. Il s'applique aux heures de {{ annee_texte }} seulement.</p>{% endif %}
+</form>
+{% endif %}
+
+{% if syn.comparaison %}
+<div class="content-card"><h3>Comparaison {{ annee_prec }} / {{ annee_texte }}</h3>
+  <div style="overflow-x:auto"><table class="ge-table he-num"><thead><tr><th>Mois</th><th>{{ annee_prec }} (h)</th><th>{{ annee_texte }} (h)</th><th>Écart (h)</th><th>Évolution</th></tr></thead><tbody>
+    {% for c in syn.comparaison %}<tr><td>{{ c.mois }}</td><td>{% if c.prec %}{{ c.prec|floatformat:"-2g" }}{% else %}—{% endif %}</td><td>{% if c.cour %}{{ c.cour|floatformat:"-2g" }}{% else %}—{% endif %}</td><td>{% if c.ecart is not None %}{% if c.ecart > 0 %}+{% endif %}{{ c.ecart|floatformat:"-2g" }}{% else %}—{% endif %}</td><td>{% if c.pct is not None %}{% if c.pct > 0 %}+{% endif %}{{ c.pct|floatformat:"1g" }} %{% else %}—{% endif %}</td></tr>{% endfor %}
+    <tr style="font-weight:700"><td>Mois comparables</td><td>{{ syn.comp_prec|floatformat:"-2g" }}</td><td>{{ syn.comp_cour|floatformat:"-2g" }}</td><td>{% if syn.comp_ecart > 0 %}+{% endif %}{{ syn.comp_ecart|floatformat:"-2g" }}</td><td>{% if syn.comp_pct > 0 %}+{% endif %}{{ syn.comp_pct|floatformat:"1g" }} %</td></tr>
+  </tbody></table></div><p class="he-note">Mois comparables : mois renseignés les deux années.</p>
+</div>
+{% endif %}
+{% elif not apercu %}
+<div class="content-card"><p>Aucune heure pour {{ annee_texte }}. {% if can_edit %}Importez votre tableau ci-dessous.{% endif %}</p></div>
+{% endif %}
+
+{% if can_edit %}
+<form method="post" enctype="multipart/form-data" class="content-card" id="he-import">{% csrf_token %}<input type="hidden" name="action" value="analyser">
+  <h3>📥 Importer un tableau d'heures</h3>
+  <p class="he-note" style="margin-bottom:12px">Une case « MOIS », les engins à droite, les mois en dessous. Rien n'est enregistré avant votre contrôle.</p>
+  <label style="display:block;margin-bottom:10px">Fichier Excel (.xlsx) <input type="file" name="fichier" accept=".xlsx" class="he-champ"></label>
+  <label style="display:block;margin-bottom:10px">ou tableau copié depuis Excel<textarea name="texte" rows="4" class="he-champ" style="width:100%;margin-top:4px" placeholder="Copiez le tableau dans Excel, avec son titre, puis collez-le ici"></textarea></label>
+  <label>Année, si elle n'est pas dans le titre <input type="number" name="annee" min="2000" max="2100" class="he-champ" style="width:90px"></label>
+  <button class="btn-primary" style="width:auto;padding:9px 16px;margin-left:10px">Contrôler le tableau</button>
+</form>
+{% if syn.repris %}<form method="post" onsubmit="return confirm('Supprimer les totaux repris de {{ annee_texte }} ? Les saisies de poste ne changent pas.')" style="margin:10px 0 30px">{% csrf_token %}<input type="hidden" name="action" value="supprimer"><input type="hidden" name="annee" value="{{ annee_texte }}"><button style="background:none;border:0;color:#e06c6c;cursor:pointer;text-decoration:underline">Supprimer les totaux repris de {{ annee_texte }}</button></form>{% endif %}
+{% endif %}
+{% endblock %}

@@ -177,6 +177,30 @@ for ui in ("v1", "v2"):
 _pr = Client().get("/api/service/poste/?tenant=%s&date=2026-12-12&poste=day" % mine, **H).json()["programmes"][0]
 assert any(l["categorie"] == "reparation" and l["aide"] == "KIENTEGA" for l in _pr["lignes"]) and "pannes" in _pr
 
+# Heures des engins : contrôle du tableau, création du dumper, taux, droits
+import html as _html  # noqa: E402
+import re as _re  # noqa: E402
+_U = "/app/heures-engins/"
+_TAB = "TABLEAU DES HEURES 2025\nMOIS\tADT 101\tTOTAL\nJANVIER\t1234,5\t1234,5\nFEVRIER\t10\t10"
+c = Client(); login(c, "chef", "motdepasse1")
+for ui in ("v1", "v2"):
+    c.cookies["ge_ui"] = ui
+    r = c.post(_U, {"action": "analyser", "texte": _TAB})
+    assert r.status_code == 200 and b'id="he-apercu"' in r.content, ui
+_d = _html.unescape(_re.search(r'name="donnees" value="([^"]*)"', r.content.decode()).group(1))
+r = c.post(_U, {"action": "enregistrer", "donnees": _d, "source": "essai", "creer": "1", "nom_1": "ADT 101", "capacite_1": "40"})
+from core.fleet import FleetManager as _FH  # noqa: E402
+assert r.status_code == 200 and _FH(mine).get("ADT 101").capacity == 40 and "Dumpers créés".encode() in r.content
+r = c.post(_U, {"action": "taux", "annee": "2025", "devise": "USD", "ligne": "1", "nom_1": "ADT 101", "taux_1": "100"})
+_t = _re.sub(r"[\s\u00a0\u202f]", "", r.content.decode())
+assert "124450$" in _t and "1244,5" in _t, "heures × taux"
+assert "indiquez-la" in c.post(_U, {"action": "analyser", "texte": "MOIS\tADT 1\nMARS\t3"}).content.decode()
+assert "volet forage" in c.post(_U, {"action": "analyser", "texte": "METRAGE 2025\nMOIS\tDR01\nMARS\t3"}).content.decode()
+assert c.post(_U, {"action": "enregistrer", "donnees": "{"}).status_code == 200
+c2 = Client(); login(c2, "st.admin", "motdepasse1")
+assert "ADT 101" not in c2.get(_U + "?annee=2025").content.decode(), "cloisonné par entreprise"
+_FH(mine).remove_machine("ADT 101")
+
 # Maintenance : anomalies signalées par le Prestart (Prestart simulé, sans réseau)
 from core import prestart as _ps  # noqa: E402
 from core.fleet import FleetManager as _FM  # noqa: E402

@@ -75,6 +75,7 @@ Propriétaire GitHub : **donaldulrich90-ctrl**. Branche par défaut : **main**.
   - **Paiement mensuel = tarif × usage réel − back-charges** ; back-charges imputables **au sous-traitant** ou **à l'entreprise**, avec **justificatif joint** ; **bénéfice net**.
   - Forage : `routes/soustraitants.js`. Mine : `webcore/views.py` (`soustraitants_view`, JSON par tenant) + `templates/soustraitants.html`.
   - API service : `/api/service/soustraitants` (Forage) et `/api/service/soustraitants/` (Mine) → vue consolidée Portail (`portal/views.py:soustraitants_view`, `portal/templates/portal/soustraitants.html`).
+- **Heures des engins** (Mine, onglet `heures-engins`, `core/heures_engins.py`) : reprise d'un tableau Excel « mois × engins » (ou collé), création des dumpers absents, contrat à l'heure (taux par engin et par année). Table `heures_engins` séparée : aucun poste créé, H-mètres inchangés ; un mois ne compte jamais deux fois.
 - **Allocation machine → sous-traitant propriétaire** :
   - Forage : colonne `drills.subcontractorId` + endpoint ciblé `PUT /api/drills/:id/subcontractor` + onglet « Allocation foreuses » + champ au formulaire de création.
   - Mine : `machine_owners.json` par tenant + onglet « Allocation machines ».

@@ -2,6 +2,7 @@ Django>=5.0,<6.0
 gunicorn>=22.0
 whitenoise>=6.6
 requests>=2.31
+openpyxl>=3.1   # lecture des fichiers Excel importés (heures des engins)
 PyJWT>=2.8   # connexion unique (SSO) avec le portail
 boto3>=1.34   # envoi des sauvegardes vers un stockage externe compatible S3
 cryptography>=42   # chiffrement des sauvegardes avant envoi
